@@ -815,6 +815,55 @@
     render();
   }
 
+  // ───────────────────────── Резервная копия (JSON) ─────────────────────────
+  function backupText() {
+    const weeks = {}; for (const [k, arr] of Object.entries(S.weeks)) if (arr.length) weeks[k] = arr;
+    return JSON.stringify({ app: 'gym_assist', v: 1, exported: new Date().toISOString(), program: S.program, settings: S.settings, weeks });
+  }
+  function openBackup() {
+    const text = backupText();
+    openModal(`<h3>Резервная копия</h3>
+      <p class="hint">Программа, настройки и весь журнал одним текстом. Скопируй и сохрани в заметках или отправь себе в чат. Восстановить можно на любом устройстве.</p>
+      <textarea readonly id="bak-out">${esc(text)}</textarea>
+      <div class="actions"><button class="btn primary" data-act="copy-backup">Копировать</button><button class="btn" data-act="close">Закрыть</button></div>`);
+  }
+  function openRestore() {
+    openModal(`<h3>Восстановление из копии</h3>
+      <p class="hint">Выбери файл копии или вставь её текст. Внимание: текущие программа, настройки и журнал будут полностью заменены.</p>
+      <label class="btn wide filebtn">📄 Выбрать файл<input type="file" id="bak-file" accept=".json,application/json,text/plain"></label>
+      <textarea id="bak-text" placeholder='{"app":"gym_assist",…}'></textarea>
+      <div class="actions"><button class="btn danger" data-act="do-restore">Восстановить</button><button class="btn" data-act="close">Отмена</button></div>`);
+  }
+  function parseBackup(text) {
+    const o = parseJSON(String(text || '').trim());
+    if (!o || o.app !== 'gym_assist' || o.v !== 1) return null;
+    if (!o.program || typeof o.program !== 'object' || !o.program.exercises || !o.program.workouts) return null;
+    if (!o.weeks || typeof o.weeks !== 'object') return null;
+    const weeks = {}; let n = 0;
+    for (const arr of Object.values(o.weeks)) {
+      if (!Array.isArray(arr)) return null;
+      for (const sess of arr) {
+        if (!sess || typeof sess.id !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(sess.d || '') || !Array.isArray(sess.e)) return null;
+        (weeks[weekKey(sess.d)] = weeks[weekKey(sess.d)] || []).push(sess); n++;
+      }
+    }
+    return { program: o.program, settings: o.settings && typeof o.settings === 'object' ? o.settings : {}, weeks, n };
+  }
+  async function doRestore(btn) {
+    const b = parseBackup($('#bak-text').value);
+    if (!b) { await alertBox('Это не похоже на резервную копию приложения.'); return; }
+    if (!(await confirmBox(`Заменить текущие данные копией (тренировок: ${b.n})? Это нельзя отменить.`))) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Восстанавливаю…'; }
+    const oldKeys = Object.keys(S.weeks);
+    S.weeks = b.weeks;
+    S.program = normalizeProgram(b.program);
+    S.settings = { ...DEFAULT_SETTINGS, ...b.settings };
+    S.draft = null; saveDraft(); touchData();
+    await saveProgram(); await saveSettings();
+    for (const k of new Set([...oldKeys, ...Object.keys(b.weeks)])) await saveWeek(k);
+    closeModal(); render(); toast(`Восстановлено тренировок: ${b.n}`);
+  }
+
   // ───────────────────────── Прогресс ─────────────────────────
   function weeklySets(fromDate, toDate) {
     const out = {}; // weekId -> {group: sets}
@@ -942,6 +991,7 @@
       ${deloadActive(today) ? `<button class="btn wide" data-act="deload-stop">Завершить разгрузочную неделю</button>` : `<button class="btn wide" data-act="deload-start">🪶 Начать разгрузочную неделю</button>`}
       ${ver('8.0') && tg.addToHomeScreen && S.homeStatus !== 'added' && S.homeStatus !== 'unsupported' ? `<button class="btn wide" data-act="home" style="margin-top:8px">📱 Добавить на главный экран</button>` : ''}
       <p class="hint" style="margin-top:10px">Данные: ${Store.mode === 'cloud' ? 'облако Telegram (видны на всех твоих устройствах)' : 'только этот браузер (демо-режим, открыто не в Telegram)'}.</p>
+      <div class="toolbar" style="margin-top:8px"><button class="btn small" data-act="backup">💾 Резервная копия</button><button class="btn small" data-act="restore">♻️ Восстановить</button></div>
       <button class="btn danger wide" data-act="reset-program">Сбросить программу к исходной</button>
     </div>`;
     $('#app').innerHTML = h;
@@ -1101,6 +1151,10 @@
       case 'export': openExport(); break;
       case 'copy-export': { const ok = await copyText(exportText(), $('#exp-text')); toast(ok ? 'Скопировано' : 'Выдели текст и скопируй вручную'); break; }
       case 'import': openImport(); break;
+      case 'backup': openBackup(); break;
+      case 'restore': openRestore(); break;
+      case 'do-restore': doRestore(el); break;
+      case 'copy-backup': { const ok = await copyText($('#bak-out').value, $('#bak-out')); toast(ok ? 'Скопировано' : 'Выдели текст и скопируй вручную'); break; }
       case 'do-import': doImport(el); break;
       case 'close': closeModal(); break;
       case 'edit-ex': openEditEx(el.dataset.id, el.dataset.w); break;
@@ -1180,6 +1234,10 @@
       S.settings.sound = t.checked; await saveSettings(); if (t.checked) { unlockAudio(); beep(); }
     } else if (t.id === 'f-pick') {
       const f = $('#new-ex-form'); if (f) f.hidden = !!t.value;
+    } else if (t.id === 'bak-file' && t.files && t.files[0]) {
+      const r = new FileReader();
+      r.onload = () => { $('#bak-text').value = String(r.result || ''); toast('Файл загружен'); };
+      r.readAsText(t.files[0], 'utf-8');
     } else if (t.id === 'imp-file' && t.files && t.files[0]) {
       const r = new FileReader();
       r.onload = () => { $('#imp-text').value = String(r.result || ''); toast(`Файл загружен: ${String(r.result || '').split('\n').length} строк`); };
@@ -1226,6 +1284,6 @@
     setInterval(() => { const e = $('#elapsed'); if (e && S.tab === 'today') e.textContent = elapsedStr(); }, 30000);
   }
 
-  window.__gym = { S, Store, recommend, importText, exportText, weekKey, records, weekStats, stalledExercises, deloadSuggestion, weeklySets, sessions, touchData };
+  window.__gym = { backupText, parseBackup, S, Store, recommend, importText, exportText, weekKey, records, weekStats, stalledExercises, deloadSuggestion, weeklySets, sessions, touchData };
   init();
 })();
