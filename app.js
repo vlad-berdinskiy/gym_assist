@@ -405,7 +405,7 @@
     const prevSession = lastSessionBefore(date, ctx.excludeId);
     const gap = prevSession ? daysBetween(prevSession.d, date) : 0;
     if (gap > S.settings.breakDays) {
-      const w = Math.max(ex.step || 1, roundTo(last.wt * (1 - S.settings.breakPct / 100), ex.step));
+      const w = Math.max(ex.step || 1, roundTo(lastW * (1 - S.settings.breakPct / 100), ex.step));
       return { kind: 'break', weight: w, last, gap, text: `Перерыв ${gap} дн.: вес −${S.settings.breakPct}%` };
     }
     const reps = last.r.slice(0, sets);
@@ -424,6 +424,12 @@
     const realLast = historyFor(exId, ctx).pop() || rc.last; // для «прошлый раз» показываем и разгрузку
     rc.last = realLast;
     const ex = P().exercises[exId];
+    // Форма пирамиды: отклонения весов подходов от рабочего веса прошлой тренировки
+    const lastND = historyFor(exId, { ...ctx, noDeload: true }).pop();
+    if (ex && lastND && Array.isArray(lastND.ws)) {
+      const base = roundTo(effWt(lastND), ex.step);
+      rc.shape = lastND.r.map((n, i) => round2((lastND.ws[i] ?? lastND.wt ?? base) - base));
+    }
     const date = ctx.before || todayStr();
     if (ex && deloadActive(date) && rc.weight != null) {
       return { ...rc, kind: 'deload', weight: Math.max(ex.step || 1, roundTo(rc.weight * (1 - S.settings.deloadPct / 100), ex.step)), text: `Разгрузка: вес −${S.settings.deloadPct}%, на подход меньше` };
@@ -572,38 +578,69 @@
     $('#app').innerHTML = h;
   }
 
+  // Предлагаемые веса по подходам: рабочий вес + форма пирамиды прошлого раза
+  function sugWeights(rc, n) {
+    if (!rc || rc.weight == null) return Array(n).fill(null);
+    const sh = rc.shape && rc.shape.length ? rc.shape : null;
+    return Array.from({ length: n }, (_, i) => (sh ? round2(rc.weight + sh[Math.min(i, sh.length - 1)]) : rc.weight));
+  }
+  const wAt = (en, i, sug) => {
+    const v = en && en.ws ? en.ws[i] : null;
+    if (v != null) return v;
+    if (en && en.wt != null) return en.wt;
+    return sug[i] ?? null;
+  };
+  function wtLabel(id) {
+    const ex = P().exercises[id]; const en = S.draft.e[id] || {};
+    const sets = setsFor(ex, S.draft.d); const sug = sugWeights(recommend(id, draftCtx()), sets);
+    const u = [...new Set(Array.from({ length: sets }, (_, i) => wAt(en, i, sug)))];
+    return u.length === 1 ? (u[0] == null ? '–' : fmtNum(u[0])) : 'разные';
+  }
   function cardHtml(id) {
     const ex = P().exercises[id]; if (!ex) return '';
     const dr = S.draft; const en = dr.e[id] || {};
     const rc = recommend(id, draftCtx());
     const sets = setsFor(ex, dr.d);
-    const wt = en.wt != null ? en.wt : rc.weight;
+    const sug = sugWeights(rc, sets);
     const last = rc.last;
+    const isW = ex.type === 'weight';
     const rest = Number(ex.rest) || Number(S.settings.rest) || 0;
     let h = `<div class="card" data-ex="${esc(id)}">
-      <div class="card-top"><div class="ex-name">${esc(ex.name)}</div>${chipHtml(rc, ex)}</div>
+      <div class="card-top"><div class="ex-name">${esc(ex.name)}</div><div class="nowrap">${chipHtml(rc, ex)}${ex.setup ? '' : ' <button class="icon" data-act="setup" aria-label="Настройки тренажёра">⚙️</button>'}</div></div>
       <div class="meta">${esc(scheme(ex, sets))}${ex.warm ? ' · разминка ' + esc(ex.warm) : ''}${rest ? ` · отдых ${Math.floor(rest / 60)}:${pad(rest % 60)}` : ''}</div>`;
     if (last) h += `<div class="meta">Прошлый раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))}${last.dl ? ' (разгрузка)' : ''}</div>`;
-    if (rc.text && rc.kind !== 'start') h += `<div class="meta">${esc(rc.text)}</div>`;
-    h += `<button class="setup" data-act="setup">⚙️ ${ex.setup ? esc(ex.setup) : '<span>настройки тренажёра</span>'}</button>`;
-    if (ex.type === 'weight') {
-      h += `<div class="row"><span class="lbl">Вес, кг</span><div class="stepper">
+    if (ex.setup) h += `<button class="setup" data-act="setup">⚙️ ${esc(ex.setup)}</button>`;
+    if (isW) {
+      h += `<div class="row"><span class="lbl">Все подходы, кг</span><div class="stepper">
         <button data-act="wt-minus" aria-label="меньше">−</button>
-        <input class="wt" inputmode="decimal" value="${esc(fmtNum(wt))}">
+        <span class="wtshow">${esc(wtLabel(id))}</span>
         <button data-act="wt-plus" aria-label="больше">+</button></div></div>`;
     }
     if (ex.warm) h += `<label class="warm"><input type="checkbox" class="wu" ${en.wu ? 'checked' : ''}> Разминка ${esc(ex.warm)} сделана</label>`;
-    h += `<div class="sets" style="--n:${Math.min(sets, 5)}">`;
-    for (let i = 0; i < sets; i++) {
-      const v = en.r && en.r[i] != null ? en.r[i] : '';
-      h += `<div><label>${ex.type === 'time' ? 'сек' : 'подход'} ${i + 1}</label><input class="rep ${repClass(ex, v)}" data-i="${i}" inputmode="numeric" placeholder="${ex.min}–${ex.max}" value="${esc(v === '' ? '' : fmtNum(v))}"></div>`;
+    if (isW) {
+      h += `<div class="setrows">`;
+      for (let i = 0; i < sets; i++) {
+        const v = en.r && en.r[i] != null ? en.r[i] : '';
+        const w = wAt(en, i, sug);
+        h += `<div class="setrow"><b>${i + 1}</b><input class="sw" data-i="${i}" inputmode="decimal" aria-label="вес, подход ${i + 1}" value="${esc(fmtNum(w))}"><i>×</i><input class="rep ${repClass(ex, v)}" data-i="${i}" inputmode="numeric" aria-label="повторы, подход ${i + 1}" placeholder="${ex.min}–${ex.max}" value="${esc(v === '' ? '' : fmtNum(v))}"></div>`;
+      }
+      h += `</div>`;
+    } else {
+      h += `<div class="sets" style="--n:${Math.min(sets, 5)}">`;
+      for (let i = 0; i < sets; i++) {
+        const v = en.r && en.r[i] != null ? en.r[i] : '';
+        h += `<div><label>${ex.type === 'time' ? 'сек' : 'подход'} ${i + 1}</label><input class="rep ${repClass(ex, v)}" data-i="${i}" inputmode="numeric" placeholder="${ex.min}–${ex.max}" value="${esc(v === '' ? '' : fmtNum(v))}"></div>`;
+      }
+      h += `</div>`;
     }
-    h += `</div><div class="card-foot">`;
+    h += `<div class="card-foot">`;
+    if (last && hasReps(last.r) && !hasReps(en.r)) h += `<button class="link" data-act="repeat">↺ Как в прошлый раз</button>`;
     if (ex.video) h += `<button class="link" data-act="video">▶ Техника</button>`;
     if (ex.note) h += `<span class="note">${esc(ex.note)}</span>`;
     h += `</div></div>`;
     return h;
   }
+  function refreshCard(card) { const id = card.dataset.ex; card.outerHTML = cardHtml(id); }
   function repClass(ex, v) {
     const n = num(v); if (n == null) return '';
     if (n >= ex.max) return 'hit';
@@ -612,11 +649,7 @@
   }
   function entryFor(id) {
     const dr = S.draft;
-    if (!dr.e[id]) {
-      const ex = P().exercises[id];
-      dr.e[id] = { r: [] };
-      if (ex && ex.type === 'weight') dr.e[id].wt = recommend(id, draftCtx()).weight;
-    }
+    if (!dr.e[id]) dr.e[id] = { r: [] };
     return dr.e[id];
   }
 
@@ -629,8 +662,13 @@
       const en = dr.e[id]; const ex = P().exercises[id];
       if (!en || !ex || !hasReps(en.r)) continue;
       const item = { x: id, r: trimNulls(en.r.slice(0, Math.max(setsFor(ex, dr.d), en.r.length))) };
-      if (ex.type === 'weight') item.wt = en.wt != null ? en.wt : recommend(id, ctx).weight;
-      if (Array.isArray(en.ws)) item.ws = en.ws.slice(0, item.r.length);
+      if (ex.type === 'weight') {
+        const sug = sugWeights(recommend(id, ctx), Math.max(setsFor(ex, dr.d), item.r.length));
+        const ws = item.r.map((n, i) => (n == null ? null : wAt(en, i, sug)));
+        const uniq = [...new Set(ws.filter((x) => x != null))];
+        if (uniq.length <= 1) item.wt = uniq.length ? uniq[0] : null;
+        else { item.ws = ws; item.wt = Math.max(...uniq); }
+      }
       if (en.wu) { const wu = typeof en.wu === 'string' ? en.wu : ex.warm; if (wu) item.wu = wu; }
       e.push(item);
     }
@@ -714,7 +752,7 @@
     const f = findSession(id); if (!f) return;
     if (draftHasData() && !S.draft.id && !(await confirmBox('Несохранённая тренировка на вкладке «Сегодня» будет заменена. Продолжить?'))) return;
     const s = f.s; const e = {};
-    for (const en of s.e) { e[en.x] = { wt: en.wt, r: (en.r || []).slice(), wu: en.wu || false }; if (en.ws) e[en.x].ws = en.ws.slice(); }
+    for (const en of s.e) { e[en.x] = { wt: en.wt, r: (en.r || []).slice(), wu: en.wu || false, ws: en.ws ? en.ws.slice() : en.wt != null ? (en.r || []).map(() => en.wt) : undefined }; }
     const inW = P().workouts[s.w] || [];
     S.draft = { id: s.id, orig: s.d, d: s.d, w: s.w, e, du: s.du, extra: s.e.map((en) => en.x).filter((x) => !inW.includes(x)) };
     saveDraft(); setTab('today');
@@ -1157,10 +1195,19 @@
       case 'cancel-edit': S.draft = null; saveDraft(); setTab('log'); break;
       case 'wt-minus': case 'wt-plus': {
         const ex = P().exercises[exId]; const en = entryFor(exId);
-        const step = ex.step || 1; const cur = en.wt != null ? en.wt : 0;
-        en.wt = Math.max(0, round2(cur + (act === 'wt-plus' ? step : -step)));
-        card.querySelector('.wt').value = fmtNum(en.wt);
-        haptic('light'); saveDraft(); break;
+        const sets = setsFor(ex, S.draft.d); const sug = sugWeights(recommend(exId, draftCtx()), sets);
+        const step = ex.step || 1; const ws = [];
+        for (let i = 0; i < sets; i++) { const cur = wAt(en, i, sug); ws.push(cur == null ? null : Math.max(0, round2(cur + (act === 'wt-plus' ? step : -step)))); }
+        en.ws = ws; delete en.wt;
+        refreshCard(card); haptic('light'); saveDraft(); break;
+      }
+      case 'repeat': {
+        const ex = P().exercises[exId]; const en = entryFor(exId);
+        const rc = recommend(exId, draftCtx()); const sets = setsFor(ex, S.draft.d);
+        en.r = Array.from({ length: sets }, (_, i) => (rc.last.r[i] != null ? rc.last.r[i] : null));
+        if (ex.type === 'weight') { en.ws = sugWeights(rc, sets); delete en.wt; }
+        if (!S.draft.st && !S.draft.id) S.draft.st = Date.now();
+        refreshCard(card); haptic('light'); saveDraft(); break;
       }
       case 'video': openLink(P().exercises[exId].video); break;
       case 'setup': openSetup(exId); break;
@@ -1253,8 +1300,13 @@
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     if (t.id === 'd-date') return;
-    if (t.matches && t.matches('.card[data-ex] .wt')) {
-      const id = t.closest('.card').dataset.ex; const en = entryFor(id); en.wt = num(t.value); saveDraft();
+    if (t.matches && t.matches('.card[data-ex] .sw')) {
+      const card = t.closest('.card'); const id = card.dataset.ex; const en = entryFor(id);
+      const ex = P().exercises[id]; const sets = setsFor(ex, S.draft.d); const sug = sugWeights(recommend(id, draftCtx()), sets);
+      const ws = Array.from({ length: sets }, (_, k) => wAt(en, k, sug));
+      ws[Number(t.dataset.i)] = num(t.value);
+      en.ws = ws; delete en.wt; saveDraft();
+      const sh = card.querySelector('.wtshow'); if (sh) { const u = [...new Set(ws)]; sh.textContent = u.length === 1 ? (u[0] == null ? '–' : fmtNum(u[0])) : 'разные'; }
     } else if (t.matches && t.matches('.card[data-ex] .rep')) {
       const id = t.closest('.card').dataset.ex; const en = entryFor(id); const i = Number(t.dataset.i);
       if (en.r[i] == null) t.dataset.fresh = '1';

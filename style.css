@@ -78,7 +78,7 @@ h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacin
 .lbl { color: var(--hint); font-size: 13px; }
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper button { width: 38px; height: 38px; border-radius: 10px; background: var(--page); font-size: 20px; font-weight: 600; }
-.stepper input { width: 78px; text-align: center; font-weight: 700; font-size: 17px; }
+.stepper .wtshow { min-width: 78px; text-align: center; font-weight: 700; font-size: 17px; }
 .warm { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
 .warm input { width: 20px; height: 20px; accent-color: var(--btn); }
 .sets { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 8px; margin-top: 10px; }
@@ -178,3 +178,12 @@ body.has-savebar #timer { bottom: calc(128px + var(--safe-bottom)); }
 .bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .35; }
 .filebtn { display: flex; justify-content: center; margin-bottom: 10px; position: relative; overflow: hidden; }
 .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.setrows { margin-top: 8px; }
+.setrow { display: grid; grid-template-columns: 22px 1fr 14px 1fr; gap: 8px; align-items: center; margin-top: 8px; }
+.setrow b { color: var(--hint); font-size: 13px; text-align: center; }
+.setrow i { color: var(--hint); font-style: normal; text-align: center; }
+.setrow input { text-align: center; font-size: 18px; font-weight: 700; padding: 9px 4px; }
+.setrow input::placeholder { font-size: 14px; font-weight: 400; color: var(--hint); opacity: .7; }
+.setrow input.hit { border-color: var(--up); color: var(--up); }
+.setrow input.low { border-color: var(--down); color: var(--down); }
