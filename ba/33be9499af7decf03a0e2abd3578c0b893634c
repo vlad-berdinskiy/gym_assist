@@ -1,0 +1,21 @@
+app.js
+  s_f6d35fb7cbc02a::t_194ebbaa32299d 252,512-513,836,865,876,878,917-936,943,983,1195-1205,1331
+index.html
+  s_f6d35fb7cbc02a::t_13631a467268b0 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba33be9499af7decf03a0e2abd3578c0b893634c",
+  "prompts": {},
+  "sessions": {
+    "s_f6d35fb7cbc02a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76cf115d-dce8-423e-9f7d-d7f98de9337f",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "vlad-berdinskiy <u.biardzinski@ventionteams.com>"
+    }
+  }
+}
