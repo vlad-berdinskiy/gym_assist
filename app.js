@@ -83,6 +83,8 @@
     deloadPct: 20, deloadFrom: '', deloadUntil: '', lastDeload: '', deloadSnooze: '',
   };
 
+  const SETTING_RANGE = { rest: [0, 1800], weekGoal: [1, 7], deloadPct: [0, 90], breakDays: [1, 365], breakPct: [0, 90] };
+
   // ───────────────────────── Утилиты ─────────────────────────
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -281,6 +283,15 @@
     const i = order.indexOf(ss[ss.length - 1].w);
     return order[(i + 1) % order.length] || order[0];
   }
+  // Рабочий вес записи: для пирамиды — средний вес подходов с повторами
+  const effWt = (en) => {
+    if (!en) return null;
+    if (Array.isArray(en.ws)) {
+      const v = en.r.map((n, i) => (n != null ? (en.ws[i] ?? en.wt) : null)).filter((x) => x != null);
+      return v.length ? round2(sum(v) / v.length) : en.wt ?? null;
+    }
+    return en.wt ?? null;
+  };
   const tonnage = (en) => {
     if (!en || !en.r) return 0;
     if (Array.isArray(en.ws)) return en.r.reduce((a, n, i) => a + (n || 0) * (en.ws[i] ?? en.wt ?? 0), 0);
@@ -343,10 +354,11 @@
     const ids = new Set(); for (const w of P().order) for (const id of P().workouts[w] || []) ids.add(id);
     for (const id of ids) {
       const ex = P().exercises[id]; if (!ex || ex.type !== 'weight') continue;
-      const h = historyFor(id, { noDeload: true, before: date }).filter((e) => !e.ws && e.wt != null && e.d >= from);
+      const h = historyFor(id, { noDeload: true, before: date }).filter((e) => effWt(e) != null && e.d >= from);
       if (h.length < 3) continue;
       const a = h[h.length - 3], b = h[h.length - 1];
-      const progressed = b.wt > a.wt || (b.wt === a.wt && sum(b.r) > sum(a.r));
+      const wa = effWt(a), wb = effWt(b);
+      const progressed = wb > wa || (wb === wa && sum(b.r) > sum(a.r));
       if (!progressed) out.push(id);
     }
     return out;
@@ -373,8 +385,9 @@
     const last = hist[hist.length - 1] || null;
     if (!ex || ex.type !== 'weight') return { kind: 'none', weight: null, last };
     if (!last || last.wt == null) return { kind: 'start', weight: ex.weight, last, text: 'Стартовый вес из программы' };
-    if (Array.isArray(last.ws)) return { kind: 'start', weight: ex.weight, last, text: 'В прошлый раз была пирамида — рабочий вес из программы' };
     const sets = ex.sets || 3;
+    const pyr = Array.isArray(last.ws);
+    const lastW = pyr ? roundTo(effWt(last), ex.step) : last.wt;
     const date = ctx.before || todayStr();
     const prevSession = lastSessionBefore(date, ctx.excludeId);
     const gap = prevSession ? daysBetween(prevSession.d, date) : 0;
@@ -384,9 +397,10 @@
     }
     const reps = last.r.slice(0, sets);
     const full = reps.length >= sets && reps.every((n) => n != null && n >= ex.max);
-    if (full) return { kind: 'up', weight: round2(last.wt + ex.step), last, text: `Все подходы по ${ex.max}: +${fmtNum(ex.step)} кг` };
+    if (full) return { kind: 'up', weight: round2(lastW + ex.step), last, text: `Все подходы по ${ex.max}: +${fmtNum(ex.step)} кг` };
     const prev = hist[hist.length - 2];
     const low = (h) => h && !h.ws && h.r.some((n) => n != null && n < ex.min);
+    if (pyr) return { kind: 'keep', weight: lastW, last, text: `Пирамида: средний вес ${fmtNum(lastW)} кг, добирай до ${ex.max} в каждом подходе` };
     if (prev && prev.wt === last.wt && low(last) && low(prev)) {
       return { kind: 'down', weight: Math.max(ex.step || 1, round2(last.wt - ex.step)), last, text: `Дважды меньше ${ex.min} повторов: −${fmtNum(ex.step)} кг` };
     }
@@ -749,7 +763,7 @@
       const w = (c[1] || '').trim() || '—';
       const wt = num(c[4]);
       const r = [], ws = []; let pyr = false;
-      for (let i = 5; i < 11 && i < c.length; i++) {
+      for (let i = 5; i < 30 && i < c.length; i++) {
         const v = c[i];
         if (v === '') { r.push(null); ws.push(null); continue; }
         const m = v.match(SET_RE);
@@ -763,7 +777,8 @@
       if (!id) {
         id = newId('x');
         const g = guessMuscle(name);
-        P().exercises[id] = { name, type: wt != null || pyr ? 'weight' : 'bw', weight: wt ?? (pyr ? Math.max(...ws.filter((x) => x != null)) : null), step: 2.5, sets: 3, min: 10, max: 15, warm: '', note: '', video: yt(name), muscle: g.muscle, sec: g.sec, rest: 0, setup: '' };
+        const isTime = wt == null && !pyr && /планк|удержан|статик|стойк/.test(normName(name));
+        P().exercises[id] = { name, type: isTime ? 'time' : wt != null || pyr ? 'weight' : 'bw', weight: wt ?? (pyr ? Math.max(...ws.filter((x) => x != null)) : null), step: isTime ? 0 : 2.5, sets: 3, min: isTime ? 30 : 10, max: isTime ? 45 : 15, warm: '', note: '', video: yt(name), muscle: g.muscle, sec: g.sec, rest: 0, setup: '' };
         names[normName(name)] = id; newEx++;
       }
       const wk = weekKey(d);
@@ -1136,6 +1151,7 @@
       const id = t.closest('.card').dataset.ex; const en = entryFor(id); en.wt = num(t.value); saveDraft();
     } else if (t.matches && t.matches('.card[data-ex] .rep')) {
       const id = t.closest('.card').dataset.ex; const en = entryFor(id); const i = Number(t.dataset.i);
+      if (en.r[i] == null) t.dataset.fresh = '1';
       en.r[i] = num(t.value); for (let k = 0; k < en.r.length; k++) if (en.r[k] === undefined) en.r[k] = null;
       if (!S.draft.st && !S.draft.id && en.r[i] != null) { S.draft.st = Date.now(); const e = $('#elapsed'); if (e) e.textContent = elapsedStr(); }
       const ex = P().exercises[id]; t.classList.remove('hit', 'low'); const c = repClass(ex, t.value); if (c) t.classList.add(c);
@@ -1152,11 +1168,14 @@
     } else if (t.matches('.card[data-ex] .wu')) {
       const en = entryFor(t.closest('.card').dataset.ex); en.wu = t.checked; saveDraft();
     } else if (t.matches('.card[data-ex] .rep')) {
-      if (num(t.value) != null) { const ex = P().exercises[t.closest('.card').dataset.ex]; startTimer(Number(ex.rest) || Number(S.settings.rest)); }
+      const fresh = t.dataset.fresh === '1'; delete t.dataset.fresh;
+      if (fresh && !S.draft.id && num(t.value) != null) { const ex = P().exercises[t.closest('.card').dataset.ex]; startTimer(Number(ex.rest) || Number(S.settings.rest)); }
     } else if (t.matches('[data-set]')) {
       const k = t.dataset.set; const v = num(t.value);
-      if (v == null || v < 0 || (k === 'weekGoal' && v < 1)) { t.value = S.settings[k]; return; }
-      S.settings[k] = Math.round(v); await saveSettings(); toast('Настройки сохранены');
+      const [lo, hi] = SETTING_RANGE[k] || [0, 100000];
+      if (v == null) { t.value = S.settings[k]; return; }
+      const cl = Math.min(hi, Math.max(lo, Math.round(v)));
+      t.value = cl; S.settings[k] = cl; await saveSettings(); toast('Настройки сохранены');
     } else if (t.id === 'set-sound') {
       S.settings.sound = t.checked; await saveSettings(); if (t.checked) { unlockAudio(); beep(); }
     } else if (t.id === 'f-pick') {
