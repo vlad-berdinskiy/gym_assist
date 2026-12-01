@@ -249,7 +249,7 @@
   };
 
   // ───────────────────────── Состояние ─────────────────────────
-  const S = { program: null, settings: null, weeks: {}, body: [], draft: null, tab: 'today', timer: null, chartMode: 'weight', logLimit: 30, homeStatus: null };
+  const S = { program: null, settings: null, weeks: {}, body: [], openEx: {}, bodyOpen: false, draft: null, tab: 'today', timer: null, chartMode: 'weight', logLimit: 30, homeStatus: null };
   const P = () => S.program;
   let _sessions = null, _records = null;
   const touchData = () => { _sessions = null; _records = null; };
@@ -954,7 +954,10 @@
   }
   function bodyHtml() {
     const b = S.body;
-    let h = `<h2>Вес тела</h2><div class="card"><div class="grid2">
+    const sum1 = b.length ? `${fmtNum(b[b.length - 1].kg)} кг · ${round2(b[b.length - 1].kg - b[0].kg) > 0 ? '+' : ''}${fmtNum(round2(b[b.length - 1].kg - b[0].kg))} с ${fmtShort(b[0].d)}` : 'Пока нет записей';
+    let h = `<div class="card"><button class="exhead" data-act="toggle-body" aria-expanded="${S.bodyOpen}"><div><div class="ex-name">⚖️ Вес тела</div><div class="meta">${esc(sum1)}</div></div><span class="chev">${S.bodyOpen ? '▾' : '▸'}</span></button>`;
+    if (!S.bodyOpen) return h + `</div>`;
+    h += `<div class="grid2" style="margin-top:12px">
       <label class="field"><span>Дата</span><input type="date" id="bw-date" value="${todayStr()}"></label>
       <label class="field"><span>Вес, кг</span><input id="bw-kg" inputmode="decimal" placeholder="${b.length ? esc(fmtNum(b[b.length - 1].kg)) : '75,5'}"></label>
     </div><button class="btn primary wide" data-act="bw-add">Записать</button>`;
@@ -978,8 +981,8 @@
     const extra = Object.keys(P().exercises).filter((id) => !seen.has(id) && historyFor(id).length);
     const { best } = records();
     const mode = S.chartMode;
-    let h = bodyHtml() + volumeHtml();
-    h += `<div class="seg wide-seg"><button class="seg-btn ${mode === 'weight' ? 'on' : ''}" data-act="chart" data-m="weight">График веса</button><button class="seg-btn ${mode === 'ton' ? 'on' : ''}" data-act="chart" data-m="ton">Тоннаж</button><button class="seg-btn ${mode === 'rm' ? 'on' : ''}" data-act="chart" data-m="rm">1ПМ</button></div>`;
+    let h = volumeHtml() + bodyHtml();
+    h += `<div class="seg wide-seg"><button class="seg-btn ${mode === 'weight' ? 'on' : ''}" data-act="chart" data-m="weight">График веса</button><button class="seg-btn ${mode === 'ton' ? 'on' : ''}" data-act="chart" data-m="ton">Тоннаж</button><button class="seg-btn ${mode === 'rm' ? 'on' : ''}" data-act="chart" data-m="rm">Оценка 1ПМ</button></div>`;
     let any = false; const empty = [];
     const block = (id) => {
       const ex = P().exercises[id]; if (!ex) return '';
@@ -987,10 +990,13 @@
       if (!hist.length) { empty.push(ex.name); return ''; }
       any = true;
       const ws = workoutsOf(id);
-      let c = `<div class="card"><div class="card-top"><div><div class="ex-name">${esc(ex.name)}</div>
-        <div class="meta">${ws.map((w) => `<span class="badge wk-${esc(w)}">${esc(w)}</span>`).join(' ')}</div></div>${ws.length ? chipHtml(recommend(id), ex) : ''}</div>`;
+      const open = !!S.openEx[id];
       const last = hist[hist.length - 1];
       const b = best[id] || {};
+      const brief = ex.type === 'weight' ? `${fmtNum(last.wt)} кг · ${fmtShort(last.d)}` : `${entryStr(ex, last)} · ${fmtShort(last.d)}`;
+      let c = `<div class="card"><button class="exhead" data-act="toggle-ex" data-id="${esc(id)}" aria-expanded="${open}"><div><div class="ex-name">${esc(ex.name)}</div>
+        <div class="meta">${ws.map((w) => `<span class="badge wk-${esc(w)}">${esc(w)}</span>`).join(' ')}${open ? '' : ` ${esc(brief)}`}</div></div><span class="nowrap">${ws.length ? chipHtml(recommend(id), ex) : ''} <span class="chev">${open ? '▾' : '▸'}</span></span></button>`;
+      if (!open) return c + `</div>`;
       if (ex.type === 'weight') {
         const wts = hist.map((x) => x.wt).filter((x) => x != null);
         const start = wts[0], lw = last.wt, delta = round2((lw ?? 0) - (start ?? 0));
@@ -999,13 +1005,13 @@
           <div><b>${fmtNum(lw)}</b><span>сейчас</span></div>
           <div><b>${fmtNum(b.wt)}</b><span>лучший</span></div>
           <div class="${delta > 0 ? 'pos' : ''}"><b>${delta > 0 ? '+' : ''}${fmtNum(delta)}</b><span>прирост</span></div>
-          <div><b>${hist.length}</b><span>трен.</span></div></div>`;
+          <div><b>${hist.length}</b><span>занятий</span></div></div>`;
         c += `<div class="meta" style="margin-top:8px">🏆 вес ${fmtNum(b.wt)} кг (${fmtShort(b.wtD)}) · тоннаж ${fmtBig(b.ton)} кг (${fmtShort(b.tonD)})</div>`;
         c += `<div class="meta">Последний раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))} · тоннаж ${fmtBig(tonnage(last))} кг</div>`;
         const rms = hist.map((x) => ({ d: x.d, v: e1rm(x) })).filter((p) => p.v != null);
         if (rms.length) {
           const top = rms.reduce((a, p) => (p.v > a.v ? p : a));
-          c += `<div class="meta">≈1ПМ сейчас ${fmtNum(rms[rms.length - 1].v)} кг · лучший ${fmtNum(top.v)} кг (${fmtShort(top.d)})</div>`;
+          c += `<div class="meta">Расчётный 1ПМ сейчас ${fmtNum(rms[rms.length - 1].v)} кг · лучший ${fmtNum(top.v)} кг (${fmtShort(top.d)})</div>`;
         }
         const pts = (mode === 'rm' ? rms : hist.map((x) => ({ d: x.d, v: mode === 'ton' ? tonnage(x) : x.wt }))).filter((p) => p.v != null);
         if (pts.length >= 2) c += chartSvg(pts, mode === 'ton');
@@ -1018,7 +1024,7 @@
     for (const id of ids) body += block(id);
     let old = '';
     for (const id of extra) old += block(id);
-    if (!any) h = bodyHtml() + `<div class="empty">Здесь появятся графики и подходы по группам мышц, когда в журнале будут записи.</div>`;
+    if (!any) h = volumeHtml() + bodyHtml() + `<div class="empty">Здесь появятся графики и подходы по группам мышц, когда в журнале будут записи.</div>`;
     else {
       h += body;
       if (old) h += `<h2>Другие упражнения из журнала</h2>` + old;
@@ -1037,7 +1043,8 @@
     return `<svg class="chart" viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" role="img" aria-label="График">
       <line x1="${pl}" x2="${Wd - pr}" y1="${y(hi)}" y2="${y(hi)}" stroke="currentColor" stroke-opacity=".12"/>
       <line x1="${pl}" x2="${Wd - pr}" y1="${y(lo)}" y2="${y(lo)}" stroke="currentColor" stroke-opacity=".12"/>
-      <text x="2" y="${y(hi) + 3}">${f(hi)}</text><text x="2" y="${y(lo) + 3}">${f(lo)}</text>
+      <line x1="${pl}" x2="${Wd - pr}" y1="${y((hi + lo) / 2)}" y2="${y((hi + lo) / 2)}" stroke="currentColor" stroke-opacity=".08"/>
+      <text x="2" y="${y(hi) + 3}">${f(hi)}</text><text x="2" y="${y((hi + lo) / 2) + 3}">${f((hi + lo) / 2)}</text><text x="2" y="${y(lo) + 3}">${f(lo)}</text>
       <polyline points="${line}" fill="none" stroke="var(--btn)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       ${pts.length <= 40 ? pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3" fill="var(--btn)"/>`).join('') : ''}
       <text x="${pl}" y="${H - 4}">${fmtShort(pts[0].d)}${pts[0].d.slice(0, 4) !== pts[pts.length - 1].d.slice(0, 4) ? '.' + pts[0].d.slice(2, 4) : ''}</text><text x="${Wd - pr}" y="${H - 4}" text-anchor="end">${fmtShort(pts[pts.length - 1].d)}</text>
@@ -1232,6 +1239,8 @@
       }
       case 'deload-snooze': S.settings.deloadSnooze = addDays(todayStr(), 7); await saveSettings(); render(); break;
       case 'home': try { tg.addToHomeScreen(); } catch { /* */ } break;
+      case 'toggle-ex': S.openEx[el.dataset.id] = !S.openEx[el.dataset.id]; renderProgress(); break;
+      case 'toggle-body': S.bodyOpen = !S.bodyOpen; renderProgress(); break;
       case 'chart': S.chartMode = el.dataset.m; renderProgress(); break;
       case 'more-log': S.logLimit += 30; renderLog(); break;
       case 'edit': editSession(el.dataset.id); break;
