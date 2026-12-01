@@ -292,6 +292,19 @@
     }
     return en.wt ?? null;
   };
+  // Оценка 1ПМ по формуле Эпли (вес × (1 + повторы/30)), лучший подход записи
+  const round1 = (n) => Math.round(n * 10) / 10;
+  const e1rm = (en) => {
+    if (!en || !en.r) return null;
+    let best = null;
+    en.r.forEach((n, i) => {
+      const w = Array.isArray(en.ws) ? (en.ws[i] ?? en.wt) : en.wt;
+      if (n == null || n <= 0 || w == null || w <= 0) return;
+      const v = w * (1 + n / 30);
+      if (best == null || v > best) best = v;
+    });
+    return best == null ? null : round1(best);
+  };
   const tonnage = (en) => {
     if (!en || !en.r) return 0;
     if (Array.isArray(en.ws)) return en.r.reduce((a, n, i) => a + (n || 0) * (en.ws[i] ?? en.wt ?? 0), 0);
@@ -905,7 +918,7 @@
     const { best } = records();
     const mode = S.chartMode;
     let h = volumeHtml();
-    h += `<div class="seg wide-seg"><button class="seg-btn ${mode === 'weight' ? 'on' : ''}" data-act="chart" data-m="weight">График веса</button><button class="seg-btn ${mode === 'ton' ? 'on' : ''}" data-act="chart" data-m="ton">Тоннаж</button></div>`;
+    h += `<div class="seg wide-seg"><button class="seg-btn ${mode === 'weight' ? 'on' : ''}" data-act="chart" data-m="weight">График веса</button><button class="seg-btn ${mode === 'ton' ? 'on' : ''}" data-act="chart" data-m="ton">Тоннаж</button><button class="seg-btn ${mode === 'rm' ? 'on' : ''}" data-act="chart" data-m="rm">1ПМ</button></div>`;
     let any = false; const empty = [];
     const block = (id) => {
       const ex = P().exercises[id]; if (!ex) return '';
@@ -928,7 +941,12 @@
           <div><b>${hist.length}</b><span>трен.</span></div></div>`;
         c += `<div class="meta" style="margin-top:8px">🏆 вес ${fmtNum(b.wt)} кг (${fmtShort(b.wtD)}) · тоннаж ${fmtBig(b.ton)} кг (${fmtShort(b.tonD)})</div>`;
         c += `<div class="meta">Последний раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))} · тоннаж ${fmtBig(tonnage(last))} кг</div>`;
-        const pts = hist.map((x) => ({ d: x.d, v: mode === 'ton' ? tonnage(x) : x.wt })).filter((p) => p.v != null);
+        const rms = hist.map((x) => ({ d: x.d, v: e1rm(x) })).filter((p) => p.v != null);
+        if (rms.length) {
+          const top = rms.reduce((a, p) => (p.v > a.v ? p : a));
+          c += `<div class="meta">≈1ПМ сейчас ${fmtNum(rms[rms.length - 1].v)} кг · лучший ${fmtNum(top.v)} кг (${fmtShort(top.d)})</div>`;
+        }
+        const pts = (mode === 'rm' ? rms : hist.map((x) => ({ d: x.d, v: mode === 'ton' ? tonnage(x) : x.wt }))).filter((p) => p.v != null);
         if (pts.length >= 2) c += chartSvg(pts, mode === 'ton');
       } else {
         c += `<div class="meta">Последний раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))} · 🏆 сумма ${fmtNum(b.tot)}${unitOf(ex)} (${fmtShort(b.totD)}) · тренировок ${hist.length}</div>`;
@@ -1284,6 +1302,6 @@
     setInterval(() => { const e = $('#elapsed'); if (e && S.tab === 'today') e.textContent = elapsedStr(); }, 30000);
   }
 
-  window.__gym = { backupText, parseBackup, S, Store, recommend, importText, exportText, weekKey, records, weekStats, stalledExercises, deloadSuggestion, weeklySets, sessions, touchData };
+  window.__gym = { e1rm, backupText, parseBackup, S, Store, recommend, importText, exportText, weekKey, records, weekStats, stalledExercises, deloadSuggestion, weeklySets, sessions, touchData };
   init();
 })();
