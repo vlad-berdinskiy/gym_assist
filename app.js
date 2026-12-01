@@ -249,7 +249,7 @@
   };
 
   // ───────────────────────── Состояние ─────────────────────────
-  const S = { program: null, settings: null, weeks: {}, draft: null, tab: 'today', timer: null, chartMode: 'weight', logLimit: 30, homeStatus: null };
+  const S = { program: null, settings: null, weeks: {}, body: [], draft: null, tab: 'today', timer: null, chartMode: 'weight', logLimit: 30, homeStatus: null };
   const P = () => S.program;
   let _sessions = null, _records = null;
   const touchData = () => { _sessions = null; _records = null; };
@@ -509,6 +509,8 @@
 
   // ───────────────────────── Сохранение ─────────────────────────
   const saveProgram = () => Store.set('program', JSON.stringify(S.program));
+  const saveBody = () => Store.set('body', JSON.stringify(S.body));
+  const cleanBody = (a) => (Array.isArray(a) ? a.filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d || '') && Number.isFinite(x.kg) && x.kg > 0).map((x) => ({ d: x.d, kg: x.kg })).sort((p, q) => (p.d < q.d ? -1 : p.d > q.d ? 1 : 0)) : []);
   const saveSettings = () => Store.set('settings', JSON.stringify(S.settings));
   function saveWeek(k) {
     touchData();
@@ -831,7 +833,7 @@
   // ───────────────────────── Резервная копия (JSON) ─────────────────────────
   function backupText() {
     const weeks = {}; for (const [k, arr] of Object.entries(S.weeks)) if (arr.length) weeks[k] = arr;
-    return JSON.stringify({ app: 'gym_assist', v: 1, exported: new Date().toISOString(), program: S.program, settings: S.settings, weeks });
+    return JSON.stringify({ app: 'gym_assist', v: 1, exported: new Date().toISOString(), program: S.program, settings: S.settings, weeks, body: S.body });
   }
   function openBackup() {
     const text = backupText();
@@ -860,7 +862,7 @@
         (weeks[weekKey(sess.d)] = weeks[weekKey(sess.d)] || []).push(sess); n++;
       }
     }
-    return { program: o.program, settings: o.settings && typeof o.settings === 'object' ? o.settings : {}, weeks, n };
+    return { body: cleanBody(o.body), program: o.program, settings: o.settings && typeof o.settings === 'object' ? o.settings : {}, weeks, n };
   }
   async function doRestore(btn) {
     const b = parseBackup($('#bak-text').value);
@@ -871,8 +873,9 @@
     S.weeks = b.weeks;
     S.program = normalizeProgram(b.program);
     S.settings = { ...DEFAULT_SETTINGS, ...b.settings };
+    S.body = b.body;
     S.draft = null; saveDraft(); touchData();
-    await saveProgram(); await saveSettings();
+    await saveProgram(); await saveSettings(); await saveBody();
     for (const k of new Set([...oldKeys, ...Object.keys(b.weeks)])) await saveWeek(k);
     closeModal(); render(); toast(`Восстановлено тренировок: ${b.n}`);
   }
@@ -911,13 +914,33 @@
     h += `<p class="hint" style="margin:8px 0 0">Подходы с повторами; вспомогательные мышцы считаются как ½. Чёрточка — ориентир ~10 подходов в неделю для роста мышц.</p></div>`;
     return h;
   }
+  function bodyHtml() {
+    const b = S.body;
+    let h = `<h2>Вес тела</h2><div class="card"><div class="grid2">
+      <label class="field"><span>Дата</span><input type="date" id="bw-date" value="${todayStr()}"></label>
+      <label class="field"><span>Вес, кг</span><input id="bw-kg" inputmode="decimal" placeholder="${b.length ? esc(fmtNum(b[b.length - 1].kg)) : '75,5'}"></label>
+    </div><button class="btn primary wide" data-act="bw-add">Записать</button>`;
+    if (b.length) {
+      const first = b[0], last = b[b.length - 1], delta = round2(last.kg - first.kg);
+      const kgs = b.map((x) => x.kg);
+      h += `<div class="stats" style="margin-top:12px">
+        <div><b>${fmtNum(last.kg)}</b><span>сейчас</span></div>
+        <div><b>${fmtNum(first.kg)}</b><span>старт</span></div>
+        <div><b>${delta > 0 ? '+' : ''}${fmtNum(delta)}</b><span>изменение</span></div>
+        <div><b>${fmtNum(Math.min(...kgs))}</b><span>мин</span></div>
+        <div><b>${fmtNum(Math.max(...kgs))}</b><span>макс</span></div></div>`;
+      if (b.length >= 2) h += chartSvg(b.map((x) => ({ d: x.d, v: x.kg })), false);
+      h += b.slice(-5).reverse().map((x) => `<div class="logline"><span>${fmtDate(x.d)}</span><span><b>${fmtNum(x.kg)} кг</b> <button class="icon" data-act="bw-del" data-d="${esc(x.d)}" aria-label="Удалить">🗑️</button></span></div>`).join('');
+    }
+    return h + `</div>`;
+  }
   function renderProgress() {
     const seen = new Set(); const ids = [];
     for (const w of P().order) for (const id of P().workouts[w] || []) if (!seen.has(id)) { seen.add(id); ids.push(id); }
     const extra = Object.keys(P().exercises).filter((id) => !seen.has(id) && historyFor(id).length);
     const { best } = records();
     const mode = S.chartMode;
-    let h = volumeHtml();
+    let h = bodyHtml() + volumeHtml();
     h += `<div class="seg wide-seg"><button class="seg-btn ${mode === 'weight' ? 'on' : ''}" data-act="chart" data-m="weight">График веса</button><button class="seg-btn ${mode === 'ton' ? 'on' : ''}" data-act="chart" data-m="ton">Тоннаж</button><button class="seg-btn ${mode === 'rm' ? 'on' : ''}" data-act="chart" data-m="rm">1ПМ</button></div>`;
     let any = false; const empty = [];
     const block = (id) => {
@@ -957,7 +980,7 @@
     for (const id of ids) body += block(id);
     let old = '';
     for (const id of extra) old += block(id);
-    if (!any) h = `<div class="empty">Здесь появятся графики и подходы по группам мышц, когда в журнале будут записи.</div>`;
+    if (!any) h = bodyHtml() + `<div class="empty">Здесь появятся графики и подходы по группам мышц, когда в журнале будут записи.</div>`;
     else {
       h += body;
       if (old) h += `<h2>Другие упражнения из журнала</h2>` + old;
@@ -1169,6 +1192,17 @@
       case 'export': openExport(); break;
       case 'copy-export': { const ok = await copyText(exportText(), $('#exp-text')); toast(ok ? 'Скопировано' : 'Выдели текст и скопируй вручную'); break; }
       case 'import': openImport(); break;
+      case 'bw-add': {
+        const kg = num($('#bw-kg').value); const d = $('#bw-date').value;
+        if (kg == null || kg < 20 || kg > 400) { await alertBox('Укажи вес в килограммах, например 75,5'); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) { await alertBox('Укажи дату'); return; }
+        S.body = cleanBody([...S.body.filter((x) => x.d !== d), { d, kg: round2(kg) }]);
+        await saveBody(); haptic('light'); renderProgress(); toast('Записано'); break;
+      }
+      case 'bw-del': {
+        if (!(await confirmBox('Удалить запись о весе?'))) return;
+        S.body = S.body.filter((x) => x.d !== el.dataset.d); await saveBody(); renderProgress(); break;
+      }
       case 'backup': openBackup(); break;
       case 'restore': openRestore(); break;
       case 'do-restore': doRestore(el); break;
@@ -1294,6 +1328,7 @@
     S.program = normalizeProgram(storedProgram);
     S.settings = { ...DEFAULT_SETTINGS, ...(parseJSON(data.settings) || {}) };
     for (const [k, v] of Object.entries(data)) if (isWeekKey(k)) { const arr = parseJSON(v); if (Array.isArray(arr) && arr.length) S.weeks[k] = arr; }
+    S.body = cleanBody(parseJSON(data.body));
     S.draft = parseJSON(ls.get(MP + 'draft'));
     if (S.draft && !S.draft.id && !draftHasData() && S.draft.d !== todayStr()) { S.draft = null; saveDraft(); }
     touchData();
