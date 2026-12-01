@@ -12,35 +12,65 @@
   const HAS_CLOUD = IN_TG && ver('6.9') && !!tg.CloudStorage;
   if (IN_TG) document.documentElement.classList.add('tg');
 
+  // ───────────────────────── Справочники ─────────────────────────
+  const MUSCLES = {
+    chest: 'Грудь', back: 'Спина', shoulders: 'Плечи', traps: 'Трапеции', biceps: 'Бицепс', triceps: 'Трицепс',
+    quads: 'Квадрицепс', hams: 'Бицепс бедра', glutes: 'Ягодицы', adductors: 'Приводящие', calves: 'Икры',
+    lowback: 'Поясница', core: 'Кор',
+  };
+  // Угадывание группы мышц по названию (для импорта и новых упражнений)
+  const GUESS = [
+    [/шраг/, 'traps', []],
+    [/задн.*дельт|обратн.*бабочк/, 'shoulders', []],
+    [/жим ногами|разгибани[яе] ног|салазк|присед/, 'quads', ['glutes']],
+    [/сгибани[яе] ног/, 'hams', []],
+    [/сведени[ея] ног|adductor/, 'adductors', []],
+    [/разведени[ея] ног|abductor|ягодич|мостик/, 'glutes', []],
+    [/икр|носк/, 'calves', []],
+    [/разгибани[ея] спины|гиперэкст|extension machine/, 'lowback', []],
+    [/пресс в тренаж|скручив|планк|жук|собака|crunch/, 'core', []],
+    [/плеч|смит|мах|дельт/, 'shoulders', ['triceps']],
+    [/бицепс|сгибани[яе] рук/, 'biceps', []],
+    [/трицепс|разгибани[яе] (рук|на блоке)/, 'triceps', []],
+    [/груд|chest|наклонн|бабочк|отжим/, 'chest', ['triceps', 'shoulders']],
+    [/тяг|подтяг/, 'back', ['biceps']],
+  ];
+  function guessMuscle(name) {
+    const n = String(name || '').toLowerCase();
+    for (const [re, m, sec] of GUESS) if (re.test(n)) return { muscle: m, sec: m === 'shoulders' && !/жим|смит/.test(n) ? [] : sec };
+    return { muscle: '', sec: [] };
+  }
+
   // ───────────────────────── Программа по умолчанию ─────────────────────────
   const yt = (q) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q + ' техника');
-  const W = (name, weight, o = {}) => ({ name, type: 'weight', weight, step: 2.5, sets: 3, min: 10, max: 15, warm: '', note: '', video: yt(name), ...o });
+  const W = (name, weight, o = {}) => ({ name, type: 'weight', weight, step: 2.5, sets: 3, min: 10, max: 15, warm: '', note: '', video: yt(name), muscle: '', sec: [], rest: 0, setup: '', ...o });
+  const T = (name, min, max, o = {}) => ({ name, type: 'time', weight: null, step: 0, sets: 3, min, max, warm: '', note: '', video: yt(name), muscle: 'core', sec: [], rest: 60, setup: '', ...o });
   const DEFAULT_PROGRAM = {
-    v: 1,
+    v: 2,
     order: ['A', 'B', 'C'],
     startNext: 'B',
     exercises: {
-      a_lp_narrow: W('Жим ногами (узкая постановка)', 140, { step: 5, warm: '100×10', note: 'Опускай платформу, только пока крестец прижат к спинке. Выдох на усилии', video: yt('жим ногами') }),
-      a_adductor: W('Сведение ног', 44, { video: yt('сведение ног в тренажере') }),
-      chest: W('Жим от груди (chest press)', 30, { warm: '20×10', video: yt('жим от груди в тренажере') }),
-      a_latpull: W('Тяга верхнего блока широким хватом', 36, { warm: '25×10', note: 'К верху груди, без раскачки корпусом' }),
-      a_lateral: W('Махи в стороны в тренажёре', 27, { min: 12, note: 'Ось тренажёра на уровне плеча, поднимать локтями. Вес примерный' }),
-      a_calf: W('Подъёмы на икры сидя', 46, { note: 'Пауза 1 с в нижней точке' }),
-      a_plank: { name: 'Планка', type: 'time', weight: null, step: 0, sets: 3, min: 30, max: 50, warm: '', note: 'Дышать ровно', video: yt('планка') },
-      b_legcurl: W('Сгибания ног сидя', 35, { note: 'Вес примерный — новая точка отсчёта' }),
-      b_row: W('Тяга сидя с упором в грудь', 33, { warm: '25×10', note: 'Сводить лопатки в конце движения' }),
-      b_triceps: W('Разгибания на блоке (трицепс)', 27, { note: 'Локти прижаты к корпусу' }),
-      b_biceps: W('Сгибания на бицепс', 27, { note: 'Без раскачки корпусом' }),
-      b_reardelt: W('Задняя дельта (обратная бабочка)', 20, { min: 12, note: 'Вес примерный' }),
-      b_deadbug: { name: 'Мёртвый жук', type: 'bw', weight: null, step: 0, sets: 3, min: 8, max: 10, warm: '', note: 'Повторы на каждую сторону, поясница прижата к полу', video: yt('упражнение мертвый жук') },
-      b_birddog: { name: 'Птица-собака', type: 'time', weight: null, step: 0, sets: 3, min: 30, max: 40, warm: '', note: 'Дышать ровно', video: yt('упражнение птица собака') },
-      c_lp_wide: W('Жим ногами (широкая постановка)', 150, { step: 5, warm: '100×10', note: 'Крестец прижат к спинке. Выдох на усилии', video: yt('жим ногами широкая постановка') }),
-      c_legext: W('Разгибания ног', 46),
-      c_row: W('Тяга горизонтального блока', 34, { warm: '25×10' }),
-      c_smith: W('Жим в Смите сидя', 26, { note: 'Только сидя со спинкой. Выдох на усилии' }),
-      c_abductor: W('Разведение ног', 45, { video: yt('разведение ног в тренажере') }),
-      c_backext: W('Разгибание спины в тренажёре', 45, { note: 'Неполная амплитуда, без глубокого наклона вперёд' }),
-      c_sideplank: { name: 'Боковая планка', type: 'time', weight: null, step: 0, sets: 3, min: 30, max: 40, warm: '', note: 'Секунды на каждую сторону', video: yt('боковая планка') },
+      a_lp_narrow: W('Жим ногами (узкая постановка)', 140, { step: 5, warm: '100×10', muscle: 'quads', sec: ['glutes'], rest: 180, note: 'Опускай платформу, только пока крестец прижат к спинке. Выдох на усилии', video: yt('жим ногами') }),
+      a_adductor: W('Сведение ног', 44, { muscle: 'adductors', rest: 90, video: yt('сведение ног в тренажере') }),
+      chest: W('Жим от груди (chest press)', 30, { warm: '20×10', muscle: 'chest', sec: ['triceps', 'shoulders'], rest: 150, video: yt('жим от груди в тренажере') }),
+      a_latpull: W('Тяга верхнего блока широким хватом', 36, { warm: '25×10', muscle: 'back', sec: ['biceps'], rest: 120, note: 'К верху груди, без раскачки корпусом' }),
+      a_lateral: W('Махи в стороны в тренажёре', 27, { min: 12, muscle: 'shoulders', rest: 90, note: 'Ось тренажёра на уровне плеча, поднимать локтями. Вес примерный' }),
+      a_calf: W('Подъёмы на икры сидя', 46, { muscle: 'calves', rest: 90, note: 'Пауза 1 с в нижней точке' }),
+      a_plank: T('Планка', 30, 50, { note: 'Дышать ровно', video: yt('планка') }),
+      b_legcurl: W('Сгибания ног сидя', 35, { muscle: 'hams', rest: 90, note: 'Вес примерный — новая точка отсчёта' }),
+      b_row: W('Тяга сидя с упором в грудь', 33, { warm: '25×10', muscle: 'back', sec: ['biceps'], rest: 120, note: 'Сводить лопатки в конце движения' }),
+      b_triceps: W('Разгибания на блоке (трицепс)', 27, { muscle: 'triceps', rest: 90, note: 'Локти прижаты к корпусу' }),
+      b_biceps: W('Сгибания на бицепс', 27, { muscle: 'biceps', rest: 90, note: 'Без раскачки корпусом' }),
+      b_reardelt: W('Задняя дельта (обратная бабочка)', 20, { min: 12, muscle: 'shoulders', rest: 90, note: 'Вес примерный' }),
+      b_deadbug: { ...T('Мёртвый жук', 8, 10, { note: 'Повторы на каждую сторону, поясница прижата к полу', video: yt('упражнение мертвый жук') }), type: 'bw' },
+      b_birddog: T('Птица-собака', 30, 40, { note: 'Дышать ровно', video: yt('упражнение птица собака') }),
+      c_lp_wide: W('Жим ногами (широкая постановка)', 150, { step: 5, warm: '100×10', muscle: 'quads', sec: ['glutes'], rest: 180, note: 'Крестец прижат к спинке. Выдох на усилии', video: yt('жим ногами широкая постановка') }),
+      c_legext: W('Разгибания ног', 46, { muscle: 'quads', rest: 90 }),
+      c_row: W('Тяга горизонтального блока', 34, { warm: '25×10', muscle: 'back', sec: ['biceps'], rest: 120 }),
+      c_smith: W('Жим в Смите сидя', 26, { muscle: 'shoulders', sec: ['triceps'], rest: 150, note: 'Только сидя со спинкой. Выдох на усилии' }),
+      c_abductor: W('Разведение ног', 45, { muscle: 'glutes', rest: 90, video: yt('разведение ног в тренажере') }),
+      c_backext: W('Разгибание спины в тренажёре', 45, { muscle: 'lowback', rest: 120, note: 'Неполная амплитуда, без глубокого наклона вперёд' }),
+      c_sideplank: T('Боковая планка', 30, 40, { note: 'Секунды на каждую сторону', video: yt('боковая планка') }),
     },
     workouts: {
       A: ['a_lp_narrow', 'a_adductor', 'chest', 'a_latpull', 'a_lateral', 'a_calf', 'a_plank'],
@@ -48,7 +78,10 @@
       C: ['c_lp_wide', 'c_legext', 'c_row', 'c_smith', 'c_abductor', 'c_backext', 'c_sideplank'],
     },
   };
-  const DEFAULT_SETTINGS = { rest: 120, breakDays: 14, breakPct: 10 };
+  const DEFAULT_SETTINGS = {
+    rest: 120, breakDays: 14, breakPct: 10, weekGoal: 2, sound: true,
+    deloadPct: 20, deloadFrom: '', deloadUntil: '', lastDeload: '', deloadSnooze: '',
+  };
 
   // ───────────────────────── Утилиты ─────────────────────────
   const $ = (s, el = document) => el.querySelector(s);
@@ -59,17 +92,21 @@
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const todayStr = () => ymd(new Date());
   const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
   const fmtDate = (s) => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; };
   const fmtShort = (s) => { const [, m, d] = s.split('-'); return `${d}.${m}`; };
   const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
-  const num = (v) => { if (v === '' || v == null) return null; const n = Number(String(v).trim().replace(',', '.')); return Number.isFinite(n) ? n : null; };
+  const num = (v) => { if (v === '' || v == null) return null; const n = Number(String(v).trim().replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
   const round2 = (n) => Math.round(n * 100) / 100;
   const roundTo = (v, step) => { const s = step > 0 ? step : 1; return round2(Math.round(v / s) * s); };
   const fmtNum = (n) => (n == null ? '' : String(round2(n)).replace('.', ','));
+  const fmtBig = (n) => Math.round(n).toLocaleString('ru-RU');
   const newId = (p = 's') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const trimNulls = (arr) => { const a = arr.slice(); while (a.length && a[a.length - 1] == null) a.pop(); return a; };
   const hasReps = (r) => Array.isArray(r) && r.some((n) => n != null);
+  const repCount = (r) => (r || []).filter((n) => n != null).length;
+  const sum = (a) => a.reduce((x, n) => x + (n || 0), 0);
   const isWeekKey = (k) => /^log_\d{4}_w\d{2}$/.test(k);
   function weekKey(s) {
     const d = parseYmd(s);
@@ -80,10 +117,13 @@
     const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
     return `log_${y}_w${pad(w)}`;
   }
+  const weekId = (s) => weekKey(s).slice(4);
+  const mondayOf = (s) => { const d = parseYmd(s); const day = d.getDay() || 7; d.setDate(d.getDate() - day + 1); return ymd(d); };
 
   // ───────────────────────── Хранилище ─────────────────────────
   // Логические ключи: program, settings, log_YYYY_wWW. Значения длиннее CHUNK
-  // в облаке режутся на части key__0, key__1… а в самом key лежит "@@chunks:N".
+  // в облаке режутся на части key__<gen>_0, key__<gen>_1… а в самом key лежит "@@chunks:N:<gen>".
+  // Каждая запись использует новое поколение <gen>, поэтому оборванная запись не портит прежние данные.
   const CHUNK = 3500;
   const DP = 'gymapp_d_'; // кэш данных в localStorage
   const MP = 'gymapp_m_'; // служебное: черновик, очередь отправки
@@ -111,12 +151,11 @@
   const Store = {
     mode: HAS_CLOUD ? 'cloud' : 'local',
     online: true,
-    chunks: {}, // key -> число частей в облаке
+    chunks: {},
     queue: Promise.resolve(),
 
     pending() { return parseJSON(ls.get(MP + 'pending')) || []; },
     setPending(list) { ls.set(MP + 'pending', JSON.stringify([...new Set(list)])); },
-
     fromCache() { const o = {}; for (const k of ls.keys(DP)) o[k] = ls.get(DP + k); return o; },
 
     async loadAll() {
@@ -130,14 +169,18 @@
           if (k.includes('__')) continue;
           const v = raw[k];
           if (typeof v === 'string' && v.startsWith('@@chunks:')) {
-            const n = parseInt(v.slice(9), 10) || 0;
-            this.chunks[k] = n;
+            const [nStr, gen] = v.slice(9).split(':');
+            const n = parseInt(nStr, 10) || 0;
+            const names = Array.from({ length: n }, (_, i) => (gen ? `${k}__${gen}_${i}` : `${k}__${i}`));
             let s = '';
-            for (let i = 0; i < n; i++) s += raw[`${k}__${i}`] || '';
+            for (const nm of names) {
+              if (typeof raw[nm] !== 'string') throw new Error('missing chunk ' + nm);
+              s += raw[nm];
+            }
+            this.chunks[k] = names;
             data[k] = s;
           } else data[k] = v;
         }
-        // Локальные изменения, которые не успели уйти в облако, новее облачных.
         const pend = this.pending();
         for (const k of pend) { const v = ls.get(DP + k); if (v == null) delete data[k]; else data[k] = v; }
         for (const k of ls.keys(DP)) if (!(k in data)) ls.del(DP + k);
@@ -153,24 +196,26 @@
     },
 
     async writeCloud(key, value) {
-      const prev = this.chunks[key] || 0;
+      const prev = this.chunks[key] || [];
       if (value.length <= CHUNK) {
         await cloud('setItem', key, value);
-        for (let i = 0; i < prev; i++) await cloud('removeItem', `${key}__${i}`);
-        this.chunks[key] = 0;
+        this.chunks[key] = [];
+        for (const nm of prev) await cloud('removeItem', nm);
       } else {
         const n = Math.ceil(value.length / CHUNK);
-        for (let i = 0; i < n; i++) await cloud('setItem', `${key}__${i}`, value.slice(i * CHUNK, (i + 1) * CHUNK));
-        await cloud('setItem', key, '@@chunks:' + n);
-        for (let i = n; i < prev; i++) await cloud('removeItem', `${key}__${i}`);
-        this.chunks[key] = n;
+        const gen = Date.now().toString(36);
+        const names = Array.from({ length: n }, (_, i) => `${key}__${gen}_${i}`);
+        for (let i = 0; i < n; i++) await cloud('setItem', names[i], value.slice(i * CHUNK, (i + 1) * CHUNK));
+        await cloud('setItem', key, `@@chunks:${n}:${gen}`);
+        this.chunks[key] = names;
+        for (const nm of prev) await cloud('removeItem', nm);
       }
     },
     async removeCloud(key) {
-      const prev = this.chunks[key] || 0;
+      const prev = this.chunks[key] || [];
       await cloud('removeItem', key);
-      for (let i = 0; i < prev; i++) await cloud('removeItem', `${key}__${i}`);
-      this.chunks[key] = 0;
+      this.chunks[key] = [];
+      for (const nm of prev) await cloud('removeItem', nm);
     },
 
     sync(key) {
@@ -180,7 +225,7 @@
           const v = ls.get(DP + key);
           if (v == null) await this.removeCloud(key); else await this.writeCloud(key, v);
           this.setPending(this.pending().filter((k) => k !== key));
-          if (!this.online) { this.online = true; renderBanner(); }
+          if (!this.online) { this.online = true; renderBanner(); this.flush(); }
         } catch (e) {
           console.warn('Не удалось сохранить в облако', key, e);
           if (this.online) { this.online = false; renderBanner(); }
@@ -189,7 +234,6 @@
       return this.queue;
     },
     flush() { for (const k of this.pending()) this.sync(k); return this.queue; },
-
     set(key, value) {
       ls.set(DP + key, value);
       if (this.mode === 'cloud') { this.setPending([...this.pending(), key]); return this.sync(key); }
@@ -203,20 +247,25 @@
   };
 
   // ───────────────────────── Состояние ─────────────────────────
-  const S = { program: null, settings: null, weeks: {}, draft: null, tab: 'today', timer: null };
+  const S = { program: null, settings: null, weeks: {}, draft: null, tab: 'today', timer: null, chartMode: 'weight', logLimit: 30, homeStatus: null };
   const P = () => S.program;
+  let _sessions = null, _records = null;
+  const touchData = () => { _sessions = null; _records = null; };
 
   function sessions() {
+    if (_sessions) return _sessions;
     const all = [];
     for (const arr of Object.values(S.weeks)) all.push(...arr);
-    return all.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.t || 0) - (b.t || 0)));
+    _sessions = all.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.t || 0) - (b.t || 0)));
+    return _sessions;
   }
   function historyFor(exId, ctx = {}) {
     const out = [];
     for (const s of sessions()) {
       if (ctx.excludeId && s.id === ctx.excludeId) continue;
       if (ctx.before && s.d > ctx.before) continue;
-      for (const en of s.e) if (en.x === exId && hasReps(en.r)) out.push({ ...en, d: s.d, w: s.w, sid: s.id });
+      if (ctx.noDeload && s.dl) continue;
+      for (const en of s.e) if (en.x === exId && hasReps(en.r)) out.push({ ...en, d: s.d, w: s.w, sid: s.id, dl: !!s.dl });
     }
     return out;
   }
@@ -232,18 +281,99 @@
     const i = order.indexOf(ss[ss.length - 1].w);
     return order[(i + 1) % order.length] || order[0];
   }
+  const tonnage = (en) => {
+    if (!en || !en.r) return 0;
+    if (Array.isArray(en.ws)) return en.r.reduce((a, n, i) => a + (n || 0) * (en.ws[i] ?? en.wt ?? 0), 0);
+    return en.wt != null ? en.wt * sum(en.r) : 0;
+  };
+
+  // ───────────────────────── Рекорды ─────────────────────────
+  function records() {
+    if (_records) return _records;
+    const best = {}; const marks = new Map();
+    for (const s of sessions()) {
+      for (const en of s.e) {
+        if (!hasReps(en.r)) continue;
+        const ex = P().exercises[en.x];
+        const isW = ex ? ex.type === 'weight' : en.wt != null;
+        const b = best[en.x];
+        const got = [];
+        if (isW) {
+          const wt = en.wt ?? 0, ton = tonnage(en);
+          if (b && wt > b.wt) got.push('вес');
+          if (b && ton > b.ton) got.push('тоннаж');
+          if (!b) best[en.x] = { wt, wtD: s.d, ton, tonD: s.d };
+          else { if (wt > b.wt) { b.wt = wt; b.wtD = s.d; } if (ton > b.ton) { b.ton = ton; b.tonD = s.d; } }
+        } else {
+          const tot = sum(en.r);
+          if (b && tot > b.tot) got.push('сумма');
+          if (!b) best[en.x] = { tot, totD: s.d }; else if (tot > b.tot) { b.tot = tot; b.totD = s.d; }
+        }
+        if (got.length) marks.set(s.id + '|' + en.x, got);
+      }
+    }
+    _records = { best, marks };
+    return _records;
+  }
+
+  // ───────────────────────── Регулярность ─────────────────────────
+  function weekStats(ref) {
+    const counts = {};
+    for (const s of sessions()) if (s.d <= ref) counts[weekId(s.d)] = (counts[weekId(s.d)] || 0) + 1;
+    const goal = Math.max(1, Number(S.settings.weekGoal) || 2);
+    const thisCount = counts[weekId(ref)] || 0;
+    let d = thisCount >= goal ? ref : addDays(ref, -7);
+    let streak = 0;
+    for (let i = 0; i < 520; i++) { if ((counts[weekId(d)] || 0) >= goal) { streak++; d = addDays(d, -7); } else break; }
+    const last = lastSessionBefore(addDays(ref, 1));
+    return { goal, thisCount, streak, daysSince: last ? daysBetween(last.d, ref) : null };
+  }
+
+  // ───────────────────────── Разгрузка ─────────────────────────
+  const deloadActive = (date) => !!(S.settings.deloadUntil && date >= (S.settings.deloadFrom || '0000') && date <= S.settings.deloadUntil);
+  function cycleStart() {
+    const ss = sessions().filter((s) => !s.dl);
+    let start = null;
+    for (let i = 0; i < ss.length; i++) if (i === 0 || daysBetween(ss[i - 1].d, ss[i].d) > S.settings.breakDays) start = ss[i].d;
+    if (S.settings.lastDeload && (!start || S.settings.lastDeload > start)) start = S.settings.lastDeload;
+    return start;
+  }
+  function stalledExercises(date) {
+    const out = []; const from = addDays(date, -35);
+    const ids = new Set(); for (const w of P().order) for (const id of P().workouts[w] || []) ids.add(id);
+    for (const id of ids) {
+      const ex = P().exercises[id]; if (!ex || ex.type !== 'weight') continue;
+      const h = historyFor(id, { noDeload: true, before: date }).filter((e) => !e.ws && e.wt != null && e.d >= from);
+      if (h.length < 3) continue;
+      const a = h[h.length - 3], b = h[h.length - 1];
+      const progressed = b.wt > a.wt || (b.wt === a.wt && sum(b.r) > sum(a.r));
+      if (!progressed) out.push(id);
+    }
+    return out;
+  }
+  function deloadSuggestion(date) {
+    if (deloadActive(date)) return null;
+    if (S.settings.deloadSnooze && date <= S.settings.deloadSnooze) return null;
+    const start = cycleStart(); if (!start) return null;
+    const weeks = Math.floor(daysBetween(start, date) / 7);
+    if (weeks < 6) return null;
+    const stalled = stalledExercises(date);
+    if (stalled.length < 3) return null;
+    return { weeks, stalled };
+  }
+  const setsFor = (ex, date) => (deloadActive(date) ? Math.max(1, (ex.sets || 3) - 1) : (ex.sets || 3));
 
   // ───────────────────────── Рекомендации ─────────────────────────
   // Двойная прогрессия: все рабочие подходы на верхней границе → +шаг.
   // Две тренировки подряд с подходом ниже нижней границы на том же весе → −шаг.
-  // Перерыв больше breakDays → вес снижается на breakPct %.
-  function recommend(exId, ctx = {}) {
+  // Перерыв больше breakDays → вес −breakPct %. Разгрузочная неделя → вес −deloadPct %, на подход меньше.
+  function baseRecommend(exId, ctx) {
     const ex = P().exercises[exId];
-    const hist = historyFor(exId, ctx);
+    const hist = historyFor(exId, { ...ctx, noDeload: true });
     const last = hist[hist.length - 1] || null;
-    if (!ex) return { kind: 'none', weight: null, last };
-    if (ex.type !== 'weight') return { kind: 'none', weight: null, last };
+    if (!ex || ex.type !== 'weight') return { kind: 'none', weight: null, last };
     if (!last || last.wt == null) return { kind: 'start', weight: ex.weight, last, text: 'Стартовый вес из программы' };
+    if (Array.isArray(last.ws)) return { kind: 'start', weight: ex.weight, last, text: 'В прошлый раз была пирамида — рабочий вес из программы' };
     const sets = ex.sets || 3;
     const date = ctx.before || todayStr();
     const prevSession = lastSessionBefore(date, ctx.excludeId);
@@ -256,17 +386,29 @@
     const full = reps.length >= sets && reps.every((n) => n != null && n >= ex.max);
     if (full) return { kind: 'up', weight: round2(last.wt + ex.step), last, text: `Все подходы по ${ex.max}: +${fmtNum(ex.step)} кг` };
     const prev = hist[hist.length - 2];
-    const low = (h) => h && h.r.some((n) => n != null && n < ex.min);
+    const low = (h) => h && !h.ws && h.r.some((n) => n != null && n < ex.min);
     if (prev && prev.wt === last.wt && low(last) && low(prev)) {
       return { kind: 'down', weight: Math.max(ex.step || 1, round2(last.wt - ex.step)), last, text: `Дважды меньше ${ex.min} повторов: −${fmtNum(ex.step)} кг` };
     }
     return { kind: 'keep', weight: last.wt, last, text: `Тот же вес, добирай до ${ex.max} в каждом подходе` };
+  }
+  function recommend(exId, ctx = {}) {
+    const rc = baseRecommend(exId, ctx);
+    const realLast = historyFor(exId, ctx).pop() || rc.last; // для «прошлый раз» показываем и разгрузку
+    rc.last = realLast;
+    const ex = P().exercises[exId];
+    const date = ctx.before || todayStr();
+    if (ex && deloadActive(date) && rc.weight != null) {
+      return { ...rc, kind: 'deload', weight: Math.max(ex.step || 1, roundTo(rc.weight * (1 - S.settings.deloadPct / 100), ex.step)), text: `Разгрузка: вес −${S.settings.deloadPct}%, на подход меньше` };
+    }
+    return rc;
   }
   function chipHtml(rc, ex) {
     if (!rc || !ex) return '';
     if (rc.kind === 'up') return `<span class="chip up" title="${esc(rc.text)}">↑ +${fmtNum(ex.step)} кг</span>`;
     if (rc.kind === 'down') return `<span class="chip down" title="${esc(rc.text)}">↓ −${fmtNum(ex.step)} кг</span>`;
     if (rc.kind === 'break') return `<span class="chip break" title="${esc(rc.text)}">⏸ −${S.settings.breakPct}%</span>`;
+    if (rc.kind === 'deload') return `<span class="chip break" title="${esc(rc.text)}">🪶 разгрузка</span>`;
     if (rc.kind === 'keep') return `<span class="chip" title="${esc(rc.text)}">→ тот же вес</span>`;
     if (rc.kind === 'start') return `<span class="chip">старт</span>`;
     return '';
@@ -274,14 +416,16 @@
 
   // ───────────────────────── Форматирование ─────────────────────────
   const unitOf = (ex) => (ex && ex.type === 'time' ? ' с' : '');
-  const scheme = (ex) => `${ex.sets || 3} × ${ex.min}–${ex.max}${ex.type === 'time' ? ' с' : ''}`;
+  const scheme = (ex, n) => `${n || ex.sets || 3} × ${ex.min}–${ex.max}${ex.type === 'time' ? ' с' : ''}`;
   function entryStr(ex, en) {
+    if (Array.isArray(en.ws)) return en.r.map((n, i) => `${fmtNum(en.ws[i] ?? en.wt)}×${n == null ? '–' : fmtNum(n)}`).join(' / ');
     const reps = (en.r || []).map((n) => (n == null ? '–' : fmtNum(n))).join(' / ');
     if (en.wt != null) return `${fmtNum(en.wt)} кг × ${reps}`;
     return reps + unitOf(ex);
   }
+  const daysLabel = (n) => (n == null ? 'ещё не было' : n === 0 ? 'сегодня' : n === 1 ? 'вчера' : `${n} дн. назад`);
 
-  // ───────────────────────── Диалоги ─────────────────────────
+  // ───────────────────────── Диалоги, звук ─────────────────────────
   function haptic(kind) {
     if (!ver('6.1') || !tg.HapticFeedback) return;
     try { if (kind === 'light') tg.HapticFeedback.impactOccurred('light'); else tg.HapticFeedback.notificationOccurred(kind); } catch { /* */ }
@@ -293,9 +437,9 @@
     return new Promise((res) => { if (ver('6.2')) tg.showConfirm(msg, (ok) => res(!!ok)); else res(window.confirm(msg)); });
   }
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, ms = 2200) {
     const el = $('#toast'); el.textContent = msg; el.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, ms);
   }
   function openLink(url) {
     if (!url) return;
@@ -304,6 +448,24 @@
   async function copyText(text, ta) {
     try { await navigator.clipboard.writeText(text); return true; } catch { /* fallback */ }
     try { ta.focus(); ta.select(); return document.execCommand('copy'); } catch { return false; }
+  }
+  let audio = null;
+  function unlockAudio() {
+    if (audio) return;
+    try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { audio = new AC(); if (audio.state === 'suspended') audio.resume(); } } catch { audio = null; }
+  }
+  function beep() {
+    if (!S.settings.sound || !audio) return;
+    try {
+      const t0 = audio.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+        const t = t0 + i * 0.28;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+        o.start(t); o.stop(t + 0.22);
+      }
+    } catch { /* */ }
   }
 
   let modalClose = null;
@@ -322,6 +484,7 @@
   const saveProgram = () => Store.set('program', JSON.stringify(S.program));
   const saveSettings = () => Store.set('settings', JSON.stringify(S.settings));
   function saveWeek(k) {
+    touchData();
     const arr = S.weeks[k];
     if (!arr || !arr.length) { delete S.weeks[k]; return Store.remove(k); }
     return Store.set(k, JSON.stringify(arr));
@@ -344,15 +507,33 @@
     for (const id of S.draft.extra || []) if (!ids.includes(id) && P().exercises[id]) ids.push(id);
     return ids;
   };
+  const elapsedStr = () => (S.draft && S.draft.st ? `⏱ ${Math.max(0, Math.round((Date.now() - S.draft.st) / 60000))} мин` : '');
 
   function renderToday() {
     const dr = ensureDraft();
     const nextW = nextWorkout();
-    let h = `<div class="today-head">
+    const ws = weekStats(dr.d);
+    let h = `<div class="statsbar">
+      <span title="Недель подряд с ${ws.goal}+ тренировками">🔥 ${ws.streak} нед. подряд</span>
+      <span>неделя ${ws.thisCount}/${ws.goal}</span>
+      <span class="${ws.daysSince != null && ws.daysSince > S.settings.breakDays ? 'warn' : ''}">прошлая: ${daysLabel(ws.daysSince)}</span>
+      <span id="elapsed">${esc(elapsedStr())}</span>
+    </div>
+    <div class="today-head">
       <input type="date" id="d-date" value="${esc(dr.d)}">
       <div class="seg">${P().order.map((w) => `<button class="seg-btn wk-${esc(w)} ${w === dr.w ? 'on' : ''}" data-act="pick-w" data-w="${esc(w)}">${esc(w)}${w === nextW && !dr.id && w !== dr.w ? '<i>след.</i>' : ''}</button>`).join('')}</div>
     </div>`;
     if (dr.id) h += `<div class="banner"><span>Редактирование тренировки от ${fmtDate(dr.orig || dr.d)}</span><button class="btn small" data-act="cancel-edit">Отменить</button></div>`;
+    if (deloadActive(dr.d)) {
+      h += `<div class="banner warn"><span>🪶 Разгрузочная неделя до ${fmtShort(S.settings.deloadUntil)}: на подход меньше, вес −${S.settings.deloadPct}%.</span><button class="btn small" data-act="deload-stop">Завершить</button></div>`;
+    } else {
+      const sug = !dr.id && deloadSuggestion(dr.d);
+      if (sug) {
+        const names = sug.stalled.map((id) => P().exercises[id].name).slice(0, 4).join(', ');
+        h += `<div class="banner warn col"><span>Застой в ${sug.stalled.length} упражнениях (${esc(names)}${sug.stalled.length > 4 ? '…' : ''}), а без разгрузки уже ${sug.weeks} нед. Предлагаю разгрузочную неделю: на подход меньше, вес −${S.settings.deloadPct}%.</span>
+          <span class="btns"><button class="btn small primary" data-act="deload-start">Начать</button><button class="btn small" data-act="deload-snooze">Не сейчас</button></span></div>`;
+      }
+    }
     const prev = lastSessionBefore(dr.d, dr.id);
     const gap = prev ? daysBetween(prev.d, dr.d) : 0;
     if (gap > S.settings.breakDays) h += `<div class="banner warn">Перерыв ${gap} дн. Веса снижены на ${S.settings.breakPct}% — первую тренировку сделай полегче.</div>`;
@@ -366,14 +547,16 @@
     const ex = P().exercises[id]; if (!ex) return '';
     const dr = S.draft; const en = dr.e[id] || {};
     const rc = recommend(id, draftCtx());
-    const sets = ex.sets || 3;
+    const sets = setsFor(ex, dr.d);
     const wt = en.wt != null ? en.wt : rc.weight;
     const last = rc.last;
+    const rest = Number(ex.rest) || Number(S.settings.rest) || 0;
     let h = `<div class="card" data-ex="${esc(id)}">
       <div class="card-top"><div class="ex-name">${esc(ex.name)}</div>${chipHtml(rc, ex)}</div>
-      <div class="meta">${esc(scheme(ex))}${ex.warm ? ' · разминка ' + esc(ex.warm) : ''}</div>`;
-    if (last) h += `<div class="meta">Прошлый раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))}</div>`;
+      <div class="meta">${esc(scheme(ex, sets))}${ex.warm ? ' · разминка ' + esc(ex.warm) : ''}${rest ? ` · отдых ${Math.floor(rest / 60)}:${pad(rest % 60)}` : ''}</div>`;
+    if (last) h += `<div class="meta">Прошлый раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))}${last.dl ? ' (разгрузка)' : ''}</div>`;
     if (rc.text && rc.kind !== 'start') h += `<div class="meta">${esc(rc.text)}</div>`;
+    h += `<button class="setup" data-act="setup">⚙️ ${ex.setup ? esc(ex.setup) : '<span>настройки тренажёра</span>'}</button>`;
     if (ex.type === 'weight') {
       h += `<div class="row"><span class="lbl">Вес, кг</span><div class="stepper">
         <button data-act="wt-minus" aria-label="меньше">−</button>
@@ -416,13 +599,17 @@
     for (const id of draftIds()) {
       const en = dr.e[id]; const ex = P().exercises[id];
       if (!en || !ex || !hasReps(en.r)) continue;
-      const item = { x: id, r: trimNulls(en.r.slice(0, ex.sets || 3)) };
+      const item = { x: id, r: trimNulls(en.r.slice(0, Math.max(setsFor(ex, dr.d), en.r.length))) };
       if (ex.type === 'weight') item.wt = en.wt != null ? en.wt : recommend(id, ctx).weight;
-      if (en.wu && ex.warm) item.wu = ex.warm;
+      if (Array.isArray(en.ws)) item.ws = en.ws.slice(0, item.r.length);
+      if (en.wu) { const wu = typeof en.wu === 'string' ? en.wu : ex.warm; if (wu) item.wu = wu; }
       e.push(item);
     }
     if (!e.length) { await alertBox('Введи хотя бы один подход'); return; }
     const sess = { id: dr.id || newId(), d: dr.d, w: dr.w, e, t: Date.now() };
+    if (deloadActive(dr.d)) sess.dl = true;
+    if (dr.id) { if (dr.du) sess.du = dr.du; }
+    else if (dr.st) { const du = Math.round((Date.now() - dr.st) / 60000); if (du >= 1 && du <= 240) sess.du = du; }
     const touched = new Set();
     if (dr.id) {
       for (const [k, arr] of Object.entries(S.weeks)) {
@@ -435,50 +622,62 @@
     const wasEdit = !!dr.id;
     S.draft = null; saveDraft(); stopTimer();
     await Promise.all([...touched].map(saveWeek));
+    const prs = [];
+    const marks = records().marks;
+    for (const en of sess.e) { const m = marks.get(sess.id + '|' + en.x); if (m) prs.push(`${P().exercises[en.x].name} (${m.join(', ')})`); }
     haptic('success');
-    toast(wasEdit ? 'Изменения сохранены' : 'Тренировка сохранена');
+    if (prs.length) toast('🏆 Рекорд: ' + prs.join('; '), 4500);
+    else toast(wasEdit ? 'Изменения сохранены' : 'Тренировка сохранена');
     setTab('log');
   }
 
   // ───────────────────────── Таймер отдыха ─────────────────────────
-  function startTimer() {
+  function startTimer(secs) {
     stopTimer();
-    const secs = Number(S.settings.rest) || 0; if (secs <= 0) return;
+    secs = Number(secs) || 0; if (secs <= 0) return;
     const end = Date.now() + secs * 1000;
     const el = $('#timer'); el.hidden = false; el.classList.remove('done');
     document.body.classList.add('has-timer');
     const tick = () => {
       const left = Math.max(0, Math.round((end - Date.now()) / 1000));
       if (left > 0) {
-        el.innerHTML = `<span>Отдых ${Math.floor(left / 60)}:${pad(left % 60)}</span><button data-act="timer-stop">Стоп</button>`;
+        el.innerHTML = `<span>Отдых ${Math.floor(left / 60)}:${pad(left % 60)}</span><span><button data-act="timer-add">+30 с</button><button data-act="timer-stop">Стоп</button></span>`;
       } else {
         clearInterval(S.timer); S.timer = null;
         el.classList.add('done');
         el.innerHTML = `<span>Пора: следующий подход</span><button data-act="timer-stop">OK</button>`;
-        haptic('success'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* */ }
+        haptic('success'); beep(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* */ }
         setTimeout(() => { if (!S.timer) hideTimer(); }, 6000);
       }
     };
-    tick(); S.timer = setInterval(tick, 500);
+    S.timerEnd = end;
+    tick(); S.timer = setInterval(() => { if (S.timerEnd !== end) return; tick(); }, 500);
+    S.timerTick = tick;
   }
-  function stopTimer() { if (S.timer) clearInterval(S.timer); S.timer = null; hideTimer(); }
+  function stopTimer() { if (S.timer) clearInterval(S.timer); S.timer = null; S.timerEnd = null; hideTimer(); }
   function hideTimer() { $('#timer').hidden = true; document.body.classList.remove('has-timer'); }
 
   // ───────────────────────── Журнал ─────────────────────────
   function renderLog() {
-    const ss = sessions().reverse();
+    const all = sessions().slice().reverse();
+    const ss = all.slice(0, S.logLimit);
+    const marks = records().marks;
     let h = `<div class="toolbar"><button class="btn small" data-act="export">Экспорт в таблицу</button><button class="btn small" data-act="import">Импорт</button></div>`;
-    if (!ss.length) h += `<div class="empty">Пока пусто. Сохрани первую тренировку на вкладке «Сегодня» или импортируй журнал из таблицы.</div>`;
+    if (!all.length) h += `<div class="empty">Пока пусто. Сохрани первую тренировку на вкладке «Сегодня» или импортируй журнал из таблицы.</div>`;
     for (const s of ss) {
       const wd = WD[parseYmd(s.d).getDay()];
-      h += `<div class="card"><div class="card-top"><div><b>${wd}, ${fmtDate(s.d)}</b> <span class="badge wk-${esc(s.w)}">${esc(s.w)}</span></div>
-        <div><button class="icon" data-act="edit" data-id="${esc(s.id)}" aria-label="Изменить">✏️</button><button class="icon" data-act="del" data-id="${esc(s.id)}" aria-label="Удалить">🗑️</button></div></div>`;
+      const ton = s.e.reduce((a, en) => a + tonnage(en), 0);
+      const info = [s.du ? `⏱ ${s.du} мин` : '', ton ? `тоннаж ${fmtBig(ton)} кг` : '', s.dl ? '🪶 разгрузка' : ''].filter(Boolean).join(' · ');
+      h += `<div class="card"><div class="card-top"><div><b>${wd}, ${fmtDate(s.d)}</b> <span class="badge wk-${esc(s.w)}">${esc(s.w)}</span>${info ? `<div class="meta">${info}</div>` : ''}</div>
+        <div class="nowrap"><button class="icon" data-act="edit" data-id="${esc(s.id)}" aria-label="Изменить">✏️</button><button class="icon" data-act="del" data-id="${esc(s.id)}" aria-label="Удалить">🗑️</button></div></div>`;
       for (const en of s.e) {
         const ex = P().exercises[en.x];
-        h += `<div class="logline"><span>${esc(ex ? ex.name : en.x)}${en.wu ? ` <small>· разм. ${esc(en.wu)}</small>` : ''}</span><b>${esc(entryStr(ex, en))}</b></div>`;
+        const pr = marks.get(s.id + '|' + en.x);
+        h += `<div class="logline"><span>${pr ? `<span class="pr" title="Рекорд: ${esc(pr.join(', '))}">🏆</span> ` : ''}${esc(ex ? ex.name : en.x)}${en.wu ? ` <small>· разм. ${esc(en.wu)}</small>` : ''}</span><b>${esc(entryStr(ex, en))}</b></div>`;
       }
       h += `</div>`;
     }
+    if (all.length > ss.length) h += `<button class="btn wide" data-act="more-log">Показать ещё (${all.length - ss.length})</button>`;
     $('#app').innerHTML = h;
   }
   function findSession(id) { for (const [k, arr] of Object.entries(S.weeks)) { const s = arr.find((x) => x.id === id); if (s) return { s, k }; } return null; }
@@ -486,9 +685,9 @@
     const f = findSession(id); if (!f) return;
     if (draftHasData() && !S.draft.id && !(await confirmBox('Несохранённая тренировка на вкладке «Сегодня» будет заменена. Продолжить?'))) return;
     const s = f.s; const e = {};
-    for (const en of s.e) e[en.x] = { wt: en.wt, r: (en.r || []).slice(), wu: !!en.wu };
+    for (const en of s.e) { e[en.x] = { wt: en.wt, r: (en.r || []).slice(), wu: en.wu || false }; if (en.ws) e[en.x].ws = en.ws.slice(); }
     const inW = P().workouts[s.w] || [];
-    S.draft = { id: s.id, orig: s.d, d: s.d, w: s.w, e, extra: s.e.map((en) => en.x).filter((x) => !inW.includes(x)) };
+    S.draft = { id: s.id, orig: s.d, d: s.d, w: s.w, e, du: s.du, extra: s.e.map((en) => en.x).filter((x) => !inW.includes(x)) };
     saveDraft(); setTab('today');
   }
   async function deleteSession(id) {
@@ -507,8 +706,12 @@
     const lines = [head.join('\t')];
     for (const s of ss) for (const en of s.e) {
       const ex = P().exercises[en.x];
-      const row = [fmtDate(s.d), s.w, ex ? ex.name : en.x, en.wu || '', en.wt != null ? fmtNum(en.wt) : ''];
-      for (let i = 0; i < maxSets; i++) row.push(en.r && en.r[i] != null ? fmtNum(en.r[i]) : '');
+      const pyr = Array.isArray(en.ws);
+      const row = [fmtDate(s.d), s.w, ex ? ex.name : en.x, en.wu || '', !pyr && en.wt != null ? fmtNum(en.wt) : ''];
+      for (let i = 0; i < maxSets; i++) {
+        const r = en.r && en.r[i] != null ? fmtNum(en.r[i]) : '';
+        row.push(pyr && r !== '' ? `${fmtNum(en.ws[i] ?? en.wt)}×${r}` : r);
+      }
       lines.push(row.join('\t'));
     }
     return lines.join('\n');
@@ -528,108 +731,173 @@
     if (m) return `${m[1]}-${m[2]}-${m[3]}`;
     return null;
   }
+  const SET_RE = /^(\d+(?:[.,]\d+)?)\s*[xх×*]\s*(\d+(?:[.,]\d+)?)$/i;
   const normName = (s) => String(s || '').toLowerCase().replace(/[«»"']/g, '').replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
   function importText(text) {
     const lines = String(text || '').split(/\r?\n/).filter((l) => l.trim());
-    if (!lines.length) return { added: 0, skipped: 0, newEx: 0 };
+    if (!lines.length) return { added: 0, skipped: 0, newEx: 0, touched: [] };
     const sep = lines[0].includes('\t') ? '\t' : lines[0].includes(';') ? ';' : ',';
     const names = {}; for (const [id, ex] of Object.entries(P().exercises)) names[normName(ex.name)] = id;
     let added = 0, skipped = 0, newEx = 0; const touched = new Set();
+    const index = {}; // d|w -> session
+    for (const arr of Object.values(S.weeks)) for (const s of arr) index[s.d + '|' + s.w] = s;
     for (const line of lines) {
       const c = line.split(sep).map((x) => x.trim().replace(/^"(.*)"$/, '$1'));
       if (/^дата$/i.test(c[0])) continue;
       const d = parseDate(c[0]); const name = c[2];
       if (!d || !name) { skipped++; continue; }
-      const w = (c[1] || '').trim().toUpperCase() || '—';
-      const reps = [5, 6, 7, 8, 9].map((i) => num(c[i])).filter((_, i) => i < 3 || num(c[5 + i]) != null);
-      if (!hasReps(reps)) { skipped++; continue; }
+      const w = (c[1] || '').trim() || '—';
       const wt = num(c[4]);
+      const r = [], ws = []; let pyr = false;
+      for (let i = 5; i < 11 && i < c.length; i++) {
+        const v = c[i];
+        if (v === '') { r.push(null); ws.push(null); continue; }
+        const m = v.match(SET_RE);
+        if (m) { pyr = true; ws.push(num(m[1])); r.push(num(m[2])); continue; }
+        const n = num(v);
+        if (n == null) break; // дальше заметки
+        r.push(n); ws.push(wt);
+      }
+      if (!hasReps(r)) { skipped++; continue; }
       let id = names[normName(name)];
       if (!id) {
         id = newId('x');
-        P().exercises[id] = { name, type: wt != null ? 'weight' : 'bw', weight: wt, step: 2.5, sets: 3, min: 10, max: 15, warm: '', note: '', video: yt(name) };
+        const g = guessMuscle(name);
+        P().exercises[id] = { name, type: wt != null || pyr ? 'weight' : 'bw', weight: wt ?? (pyr ? Math.max(...ws.filter((x) => x != null)) : null), step: 2.5, sets: 3, min: 10, max: 15, warm: '', note: '', video: yt(name), muscle: g.muscle, sec: g.sec, rest: 0, setup: '' };
         names[normName(name)] = id; newEx++;
       }
       const wk = weekKey(d);
-      const arr = (S.weeks[wk] = S.weeks[wk] || []);
-      let s = arr.find((x) => x.d === d && x.w === w);
-      if (!s) { s = { id: newId(), d, w, e: [], t: Date.now() + added }; arr.push(s); }
+      let s = index[d + '|' + w];
+      if (!s) { s = { id: newId(), d, w, e: [], t: Date.now() + added }; (S.weeks[wk] = S.weeks[wk] || []).push(s); index[d + '|' + w] = s; }
       if (s.e.some((x) => x.x === id)) { skipped++; continue; }
-      const en = { x: id, r: trimNulls(reps) };
-      if (wt != null) en.wt = wt;
+      const en = { x: id, r: trimNulls(r) };
+      if (pyr) {
+        const wsT = ws.slice(0, en.r.length);
+        const uniq = new Set(wsT.filter((x, i) => x != null && en.r[i] != null));
+        if (uniq.size > 1) { en.ws = wsT; en.wt = Math.max(...uniq); } else en.wt = [...uniq][0] ?? wt;
+      } else if (wt != null) en.wt = wt;
       if (c[3]) en.wu = c[3];
-      s.e.push(en); added++; touched.add(wk);
+      s.e.push(en); added++; touched.add(weekKey(s.d));
     }
+    touchData();
     return { added, skipped, newEx, touched: [...touched] };
   }
   function openImport() {
     openModal(`<h3>Импорт журнала</h3>
-      <p class="hint">Выдели в таблице строки журнала (можно вместе с заголовком) и вставь сюда. Порядок столбцов: Дата, Тренировка, Упражнение, Разминка, Вес, Подход 1, Подход 2, Подход 3. Повторы, которые уже есть в журнале, пропускаются.</p>
+      <p class="hint">Выбери файл (.tsv, .csv, .txt) или вставь строки из таблицы. Столбцы: Дата, Тренировка, Упражнение, Разминка, Вес, Подход 1, Подход 2, Подход 3. Подход можно записать как «30×12», если вес в подходах разный. Записи, которые уже есть в журнале, пропускаются.</p>
+      <label class="btn wide filebtn">📄 Выбрать файл<input type="file" id="imp-file" accept=".tsv,.csv,.txt,text/plain,text/csv,text/tab-separated-values"></label>
       <textarea id="imp-text" placeholder="02.12.2026	B	Жим от груди (chest press)	20×10	30	15	14	13"></textarea>
       <div class="actions"><button class="btn primary" data-act="do-import">Импортировать</button><button class="btn" data-act="close">Отмена</button></div>`);
   }
-  async function doImport() {
+  async function doImport(btn) {
     const res = importText($('#imp-text').value);
     if (!res.added) { await alertBox(`Ничего не добавлено. Пропущено строк: ${res.skipped}.`); return; }
-    await Promise.all(res.touched.map(saveWeek));
+    if (btn) { btn.disabled = true; btn.textContent = 'Сохраняю…'; }
+    for (const k of res.touched) await saveWeek(k);
     if (res.newEx) await saveProgram();
     closeModal();
-    await alertBox(`Добавлено записей: ${res.added}. Пропущено: ${res.skipped}.${res.newEx ? ` Новых упражнений: ${res.newEx} (они не привязаны к тренировкам, их можно добавить в «Программе»).` : ''}`);
+    await alertBox(`Добавлено записей: ${res.added}. Пропущено: ${res.skipped}.${res.newEx ? ` Новых упражнений: ${res.newEx} — они в журнале и прогрессе, в тренировки их можно добавить в «Программе».` : ''}`);
     render();
   }
 
   // ───────────────────────── Прогресс ─────────────────────────
+  function weeklySets(fromDate, toDate) {
+    const out = {}; // weekId -> {group: sets}
+    for (const s of sessions()) {
+      if (s.d < fromDate || s.d > toDate) continue;
+      const wid = weekId(s.d); const o = (out[wid] = out[wid] || {});
+      for (const en of s.e) {
+        const ex = P().exercises[en.x]; if (!ex || !ex.muscle) continue;
+        const n = repCount(en.r);
+        o[ex.muscle] = (o[ex.muscle] || 0) + n;
+        for (const g of ex.sec || []) o[g] = (o[g] || 0) + n * 0.5;
+      }
+    }
+    return out;
+  }
+  function volumeHtml() {
+    const today = todayStr();
+    const mon = mondayOf(today);
+    const weeks = [0, 1, 2, 3].map((i) => weekId(addDays(mon, -7 * i)));
+    const data = weeklySets(addDays(mon, -21), addDays(mon, 6));
+    const groups = Object.keys(MUSCLES).filter((g) => weeks.some((w) => data[w] && data[w][g]));
+    if (!groups.length) return '';
+    const rows = groups.map((g) => {
+      const vals = weeks.map((w) => (data[w] && data[w][g]) || 0);
+      return { g, now: vals[0], avg: sum(vals.slice(1)) / 3 };
+    });
+    const max = Math.max(12, ...rows.map((r) => Math.max(r.now, r.avg)));
+    let h = `<h2>Рабочие подходы за неделю</h2><div class="card"><div class="vol-head"><span></span><span>эта</span><span>ср. 3 прошлых</span></div>`;
+    for (const r of rows) {
+      h += `<div class="vol"><span>${MUSCLES[r.g]}</span><b>${fmtNum(Math.round(r.now * 2) / 2)}</b><span class="bar"><i style="width:${Math.min(100, (r.avg / max) * 100)}%"></i><em style="left:${(10 / max) * 100}%"></em></span><b class="avg">${fmtNum(Math.round(r.avg * 2) / 2)}</b></div>`;
+    }
+    h += `<p class="hint" style="margin:8px 0 0">Подходы с повторами; вспомогательные мышцы считаются как ½. Чёрточка — ориентир ~10 подходов в неделю для роста мышц.</p></div>`;
+    return h;
+  }
   function renderProgress() {
     const seen = new Set(); const ids = [];
     for (const w of P().order) for (const id of P().workouts[w] || []) if (!seen.has(id)) { seen.add(id); ids.push(id); }
-    for (const id of Object.keys(P().exercises)) if (!seen.has(id) && historyFor(id).length) { seen.add(id); ids.push(id); }
-    let h = '';
-    let any = false;
-    const empty = [];
-    for (const id of ids) {
-      const ex = P().exercises[id]; if (!ex) continue;
+    const extra = Object.keys(P().exercises).filter((id) => !seen.has(id) && historyFor(id).length);
+    const { best } = records();
+    const mode = S.chartMode;
+    let h = volumeHtml();
+    h += `<div class="seg wide-seg"><button class="seg-btn ${mode === 'weight' ? 'on' : ''}" data-act="chart" data-m="weight">График веса</button><button class="seg-btn ${mode === 'ton' ? 'on' : ''}" data-act="chart" data-m="ton">Тоннаж</button></div>`;
+    let any = false; const empty = [];
+    const block = (id) => {
+      const ex = P().exercises[id]; if (!ex) return '';
       const hist = historyFor(id);
-      const ws = workoutsOf(id);
-      if (!hist.length) { empty.push(ex.name); continue; }
+      if (!hist.length) { empty.push(ex.name); return ''; }
       any = true;
-      h += `<div class="card"><div class="card-top"><div><div class="ex-name">${esc(ex.name)}</div>
-        <div class="meta">${ws.map((w) => `<span class="badge wk-${esc(w)}">${esc(w)}</span>`).join(' ')}</div></div>${chipHtml(recommend(id), ex)}</div>`;
+      const ws = workoutsOf(id);
+      let c = `<div class="card"><div class="card-top"><div><div class="ex-name">${esc(ex.name)}</div>
+        <div class="meta">${ws.map((w) => `<span class="badge wk-${esc(w)}">${esc(w)}</span>`).join(' ')}</div></div>${ws.length ? chipHtml(recommend(id), ex) : ''}</div>`;
       const last = hist[hist.length - 1];
+      const b = best[id] || {};
       if (ex.type === 'weight') {
         const wts = hist.map((x) => x.wt).filter((x) => x != null);
-        const start = wts[0], best = Math.max(...wts), lw = last.wt, delta = round2(lw - start);
-        h += `<div class="stats">
+        const start = wts[0], lw = last.wt, delta = round2((lw ?? 0) - (start ?? 0));
+        c += `<div class="stats">
           <div><b>${fmtNum(start)}</b><span>старт</span></div>
           <div><b>${fmtNum(lw)}</b><span>сейчас</span></div>
-          <div><b>${fmtNum(best)}</b><span>лучший</span></div>
+          <div><b>${fmtNum(b.wt)}</b><span>лучший</span></div>
           <div class="${delta > 0 ? 'pos' : ''}"><b>${delta > 0 ? '+' : ''}${fmtNum(delta)}</b><span>прирост</span></div>
           <div><b>${hist.length}</b><span>трен.</span></div></div>`;
-        h += `<div class="meta" style="margin-top:8px">Последний раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))}</div>`;
-        if (hist.length >= 2) h += chartSvg(hist.filter((x) => x.wt != null).map((x) => ({ d: x.d, v: x.wt })));
+        c += `<div class="meta" style="margin-top:8px">🏆 вес ${fmtNum(b.wt)} кг (${fmtShort(b.wtD)}) · тоннаж ${fmtBig(b.ton)} кг (${fmtShort(b.tonD)})</div>`;
+        c += `<div class="meta">Последний раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))} · тоннаж ${fmtBig(tonnage(last))} кг</div>`;
+        const pts = hist.map((x) => ({ d: x.d, v: mode === 'ton' ? tonnage(x) : x.wt })).filter((p) => p.v != null);
+        if (pts.length >= 2) c += chartSvg(pts, mode === 'ton');
       } else {
-        const totals = hist.map((x) => x.r.reduce((a, n) => a + (n || 0), 0));
-        h += `<div class="meta">Последний раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))} · лучшая сумма ${Math.max(...totals)}${unitOf(ex)} · тренировок ${hist.length}</div>`;
+        c += `<div class="meta">Последний раз ${fmtShort(last.d)}: ${esc(entryStr(ex, last))} · 🏆 сумма ${fmtNum(b.tot)}${unitOf(ex)} (${fmtShort(b.totD)}) · тренировок ${hist.length}</div>`;
       }
-      h += `</div>`;
+      return c + `</div>`;
+    };
+    let body = '';
+    for (const id of ids) body += block(id);
+    let old = '';
+    for (const id of extra) old += block(id);
+    if (!any) h = `<div class="empty">Здесь появятся графики и подходы по группам мышц, когда в журнале будут записи.</div>`;
+    else {
+      h += body;
+      if (old) h += `<h2>Другие упражнения из журнала</h2>` + old;
+      if (empty.length) h += `<h2>Ещё без записей</h2><div class="card"><div class="meta">${empty.map(esc).join(' · ')}</div></div>`;
     }
-    if (!any) h = `<div class="empty">Здесь появятся графики веса, когда в журнале будут записи.</div>`;
-    if (any && empty.length) h += `<h2>Ещё без записей</h2><div class="card"><div class="meta">${empty.map(esc).join(' · ')}</div></div>`;
     $('#app').innerHTML = h;
   }
-  function chartSvg(pts) {
-    const Wd = 320, H = 120, pl = 30, pr = 8, pt = 10, pb = 18;
+  function chartSvg(pts, big) {
+    const Wd = 320, H = 120, pl = big ? 40 : 30, pr = 8, pt = 10, pb = 18;
     const vs = pts.map((p) => p.v); let lo = Math.min(...vs), hi = Math.max(...vs);
     if (hi === lo) { hi += 1; lo -= 1; }
     const x = (i) => pl + (pts.length === 1 ? 0 : (i * (Wd - pl - pr)) / (pts.length - 1));
     const y = (v) => pt + ((hi - v) * (H - pt - pb)) / (hi - lo);
+    const f = big ? fmtBig : fmtNum;
     const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-    return `<svg class="chart" viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" role="img" aria-label="График веса">
+    return `<svg class="chart" viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" role="img" aria-label="График">
       <line x1="${pl}" x2="${Wd - pr}" y1="${y(hi)}" y2="${y(hi)}" stroke="currentColor" stroke-opacity=".12"/>
       <line x1="${pl}" x2="${Wd - pr}" y1="${y(lo)}" y2="${y(lo)}" stroke="currentColor" stroke-opacity=".12"/>
-      <text x="2" y="${y(hi) + 3}">${fmtNum(hi)}</text><text x="2" y="${y(lo) + 3}">${fmtNum(lo)}</text>
+      <text x="2" y="${y(hi) + 3}">${f(hi)}</text><text x="2" y="${y(lo) + 3}">${f(lo)}</text>
       <polyline points="${line}" fill="none" stroke="var(--btn)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-      ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3" fill="var(--btn)"/>`).join('')}
-      <text x="${pl}" y="${H - 4}">${fmtShort(pts[0].d)}</text><text x="${Wd - pr}" y="${H - 4}" text-anchor="end">${fmtShort(pts[pts.length - 1].d)}</text>
+      ${pts.length <= 40 ? pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3" fill="var(--btn)"/>`).join('') : ''}
+      <text x="${pl}" y="${H - 4}">${fmtShort(pts[0].d)}${pts[0].d.slice(0, 4) !== pts[pts.length - 1].d.slice(0, 4) ? '.' + pts[0].d.slice(2, 4) : ''}</text><text x="${Wd - pr}" y="${H - 4}" text-anchor="end">${fmtShort(pts[pts.length - 1].d)}</text>
     </svg>`;
   }
 
@@ -645,14 +913,20 @@
       h += `<button class="add" data-act="add-ex" data-w="${esc(w)}">+ Добавить упражнение</button></div>`;
     }
     const st = S.settings;
+    const today = todayStr();
     h += `<h2>Настройки</h2><div class="card">
       <div class="grid3">
-        <label class="field"><span>Отдых, сек</span><input inputmode="numeric" data-set="rest" value="${esc(st.rest)}"></label>
+        <label class="field"><span>Отдых по умолч., сек</span><input inputmode="numeric" data-set="rest" value="${esc(st.rest)}"></label>
+        <label class="field"><span>Цель, трен./нед.</span><input inputmode="numeric" data-set="weekGoal" value="${esc(st.weekGoal)}"></label>
+        <label class="field"><span>Разгрузка, −%</span><input inputmode="numeric" data-set="deloadPct" value="${esc(st.deloadPct)}"></label>
         <label class="field"><span>Перерыв, дней</span><input inputmode="numeric" data-set="breakDays" value="${esc(st.breakDays)}"></label>
-        <label class="field"><span>Снижение, %</span><input inputmode="numeric" data-set="breakPct" value="${esc(st.breakPct)}"></label>
+        <label class="field"><span>После перерыва, −%</span><input inputmode="numeric" data-set="breakPct" value="${esc(st.breakPct)}"></label>
       </div>
-      <p class="hint">Если с прошлой тренировки прошло больше указанного числа дней, рекомендованные веса снижаются на этот процент.</p>
-      <p class="hint">Данные: ${Store.mode === 'cloud' ? 'облако Telegram (видны на всех твоих устройствах)' : 'только этот браузер (демо-режим, открыто не в Telegram)'}.</p>
+      <label class="warm" style="margin:0 0 10px"><input type="checkbox" id="set-sound" ${st.sound ? 'checked' : ''}> Звук в конце отдыха</label>
+      <p class="hint">Отдых можно задать для каждого упражнения отдельно в его карточке. Если с прошлой тренировки прошло больше указанного числа дней, рекомендованные веса снижаются.</p>
+      ${deloadActive(today) ? `<button class="btn wide" data-act="deload-stop">Завершить разгрузочную неделю</button>` : `<button class="btn wide" data-act="deload-start">🪶 Начать разгрузочную неделю</button>`}
+      ${ver('8.0') && tg.addToHomeScreen && S.homeStatus !== 'added' && S.homeStatus !== 'unsupported' ? `<button class="btn wide" data-act="home" style="margin-top:8px">📱 Добавить на главный экран</button>` : ''}
+      <p class="hint" style="margin-top:10px">Данные: ${Store.mode === 'cloud' ? 'облако Telegram (видны на всех твоих устройствах)' : 'только этот браузер (демо-режим, открыто не в Telegram)'}.</p>
       <button class="btn danger wide" data-act="reset-program">Сбросить программу к исходной</button>
     </div>`;
     $('#app').innerHTML = h;
@@ -661,10 +935,13 @@
   function exForm(ex, opts) {
     const t = ex.type || 'weight';
     return `<label class="field"><span>Название</span><input id="f-name" value="${esc(ex.name || '')}"></label>
-      <label class="field"><span>Тип</span><select id="f-type">
-        <option value="weight" ${t === 'weight' ? 'selected' : ''}>Вес + повторы</option>
-        <option value="bw" ${t === 'bw' ? 'selected' : ''}>Только повторы</option>
-        <option value="time" ${t === 'time' ? 'selected' : ''}>Время, сек</option></select></label>
+      <div class="grid2">
+        <label class="field"><span>Тип</span><select id="f-type">
+          <option value="weight" ${t === 'weight' ? 'selected' : ''}>Вес + повторы</option>
+          <option value="bw" ${t === 'bw' ? 'selected' : ''}>Только повторы</option>
+          <option value="time" ${t === 'time' ? 'selected' : ''}>Время, сек</option></select></label>
+        <label class="field"><span>Группа мышц</span><select id="f-muscle"><option value="">—</option>${Object.entries(MUSCLES).map(([k, v]) => `<option value="${k}" ${ex.muscle === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      </div>
       <div class="grid2">
         <label class="field"><span>Стартовый вес, кг</span><input id="f-weight" inputmode="decimal" value="${esc(fmtNum(ex.weight))}"></label>
         <label class="field"><span>Шаг веса, кг</span><input id="f-step" inputmode="decimal" value="${esc(fmtNum(ex.step))}"></label>
@@ -675,21 +952,29 @@
         <label class="field"><span>Повторов от</span><input id="f-min" inputmode="numeric" value="${esc(ex.min ?? 10)}"></label>
         <label class="field"><span>до</span><input id="f-max" inputmode="numeric" value="${esc(ex.max ?? 15)}"></label>
       </div>
-      <label class="field"><span>Разминка (например 20×10)</span><input id="f-warm" value="${esc(ex.warm || '')}"></label>
+      <div class="grid2">
+        <label class="field"><span>Разминка (напр. 20×10)</span><input id="f-warm" value="${esc(ex.warm || '')}"></label>
+        <label class="field"><span>Отдых, сек</span><input id="f-rest" inputmode="numeric" value="${esc(ex.rest || '')}" placeholder="${esc(S.settings.rest)}"></label>
+      </div>
+      <label class="field"><span>Настройки тренажёра</span><input id="f-setup" value="${esc(ex.setup || '')}" placeholder="сиденье 4, спинка 2"></label>
       <label class="field"><span>Заметка</span><input id="f-note" value="${esc(ex.note || '')}"></label>
       <label class="field"><span>Ссылка на видео</span><input id="f-video" inputmode="url" value="${esc(ex.video || '')}" placeholder="https://youtu.be/…"></label>
       ${opts || ''}`;
   }
-  function readForm() {
+  function readForm(prev = {}) {
     const type = $('#f-type').value;
     const sets = Math.max(1, Math.min(10, Math.round(num($('#f-sets').value) || 3)));
     let min = Math.round(num($('#f-min').value) || 10), max = Math.round(num($('#f-max').value) || 15);
     if (min > max) [min, max] = [max, min];
+    const muscle = $('#f-muscle').value;
     return {
       name: $('#f-name').value.trim(), type,
       weight: type === 'weight' ? num($('#f-weight').value) : null,
       step: type === 'weight' ? (num($('#f-step').value) || 2.5) : 0,
-      sets, min, max,
+      sets, min, max, muscle,
+      sec: muscle === prev.muscle ? (prev.sec || []) : guessMuscle($('#f-name').value).muscle === muscle ? guessMuscle($('#f-name').value).sec : [],
+      rest: Math.max(0, Math.round(num($('#f-rest').value) || 0)),
+      setup: $('#f-setup').value.trim(),
       warm: $('#f-warm').value.trim(), note: $('#f-note').value.trim(), video: $('#f-video').value.trim(),
     };
   }
@@ -704,10 +989,17 @@
   }
   function openAddEx(w) {
     const inW = P().workouts[w] || [];
-    const others = Object.entries(P().exercises).filter(([id]) => !inW.includes(id));
+    const others = Object.entries(P().exercises).filter(([id]) => !inW.includes(id)).sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru'));
     const pick = others.length ? `<label class="field"><span>Взять готовое</span><select id="f-pick"><option value="">— новое упражнение —</option>${others.map(([id, ex]) => `<option value="${esc(id)}">${esc(ex.name)}</option>`).join('')}</select></label>` : '';
     openModal(`<h3>Добавить в тренировку ${esc(w)}</h3>${pick}<div id="new-ex-form">${exForm({ type: 'weight', weight: null, step: 2.5, sets: 3, min: 10, max: 15 })}</div>
       <div class="actions"><button class="btn primary" data-act="add-ex-save" data-w="${esc(w)}">Добавить</button><button class="btn" data-act="close">Отмена</button></div>`);
+  }
+  function openSetup(id) {
+    const ex = P().exercises[id]; if (!ex) return;
+    openModal(`<h3>${esc(ex.name)}</h3>
+      <label class="field"><span>Настройки тренажёра</span><input id="f-setup-only" value="${esc(ex.setup || '')}" placeholder="сиденье 4, спинка 2, рукояти 3"></label>
+      <label class="field"><span>Отдых между подходами, сек</span><input id="f-rest-only" inputmode="numeric" value="${esc(ex.rest || '')}" placeholder="${esc(S.settings.rest)}"></label>
+      <div class="actions"><button class="btn primary" data-act="save-setup" data-id="${esc(id)}">Сохранить</button><button class="btn" data-act="close">Отмена</button></div>`);
   }
 
   // ───────────────────────── Общий рендер ─────────────────────────
@@ -719,10 +1011,14 @@
     else b.textContent = '';
   }
   function updateSaveButton() {
-    const show = S.tab === 'today' && draftHasData();
+    const busy = draftHasData();
+    const show = S.tab === 'today' && busy;
     if (IN_TG && tg.MainButton) {
       if (show) { tg.MainButton.setText(S.draft && S.draft.id ? 'Сохранить изменения' : 'Сохранить тренировку'); tg.MainButton.show(); } else tg.MainButton.hide();
-      if (ver('6.2')) { try { if (draftHasData()) tg.enableClosingConfirmation(); else tg.disableClosingConfirmation(); } catch { /* */ } }
+      try {
+        if (ver('6.2')) { if (busy) tg.enableClosingConfirmation(); else tg.disableClosingConfirmation(); }
+        if (ver('7.7')) { if (busy) tg.disableVerticalSwipes(); else tg.enableVerticalSwipes(); }
+      } catch { /* */ }
     } else {
       $('#save-bar').hidden = !show;
       document.body.classList.toggle('has-savebar', show);
@@ -738,9 +1034,10 @@
     renderBanner();
     updateSaveButton();
   }
-  function setTab(t) { S.tab = t; render(); window.scrollTo(0, 0); }
+  function setTab(t) { S.tab = t; if (t === 'log') S.logLimit = 30; render(); window.scrollTo(0, 0); }
 
   // ───────────────────────── События ─────────────────────────
+  document.addEventListener('pointerdown', unlockAudio, { once: true });
   document.addEventListener('click', async (ev) => {
     const navBtn = ev.target.closest('#nav button');
     if (navBtn) { setTab(navBtn.dataset.tab); return; }
@@ -760,20 +1057,43 @@
         haptic('light'); saveDraft(); break;
       }
       case 'video': openLink(P().exercises[exId].video); break;
+      case 'setup': openSetup(exId); break;
+      case 'save-setup': {
+        const ex = P().exercises[el.dataset.id];
+        ex.setup = $('#f-setup-only').value.trim();
+        ex.rest = Math.max(0, Math.round(num($('#f-rest-only').value) || 0));
+        await saveProgram(); closeModal(); render(); toast('Сохранено'); break;
+      }
       case 'save': saveSession(); break;
       case 'timer-stop': stopTimer(); break;
+      case 'timer-add': if (S.timerEnd) { const left = Math.round((S.timerEnd - Date.now()) / 1000) + 30; startTimer(left); } break;
+      case 'deload-start': {
+        const d = todayStr();
+        S.settings.deloadFrom = d; S.settings.deloadUntil = addDays(d, 6); S.settings.lastDeload = addDays(d, 6);
+        await saveSettings(); toast('Разгрузочная неделя началась'); render(); break;
+      }
+      case 'deload-stop': {
+        const d = todayStr();
+        S.settings.deloadUntil = addDays(d, -1); S.settings.lastDeload = d;
+        await saveSettings(); toast('Разгрузка завершена'); render(); break;
+      }
+      case 'deload-snooze': S.settings.deloadSnooze = addDays(todayStr(), 7); await saveSettings(); render(); break;
+      case 'home': try { tg.addToHomeScreen(); } catch { /* */ } break;
+      case 'chart': S.chartMode = el.dataset.m; renderProgress(); break;
+      case 'more-log': S.logLimit += 30; renderLog(); break;
       case 'edit': editSession(el.dataset.id); break;
       case 'del': deleteSession(el.dataset.id); break;
       case 'export': openExport(); break;
       case 'copy-export': { const ok = await copyText(exportText(), $('#exp-text')); toast(ok ? 'Скопировано' : 'Выдели текст и скопируй вручную'); break; }
       case 'import': openImport(); break;
-      case 'do-import': doImport(); break;
+      case 'do-import': doImport(el); break;
       case 'close': closeModal(); break;
       case 'edit-ex': openEditEx(el.dataset.id, el.dataset.w); break;
       case 'add-ex': openAddEx(el.dataset.w); break;
       case 'save-ex': {
-        const f = readForm(); if (!f.name) { await alertBox('Укажи название'); return; }
-        Object.assign(P().exercises[el.dataset.id], f);
+        const ex = P().exercises[el.dataset.id];
+        const f = readForm(ex); if (!f.name) { await alertBox('Укажи название'); return; }
+        Object.assign(ex, f);
         await saveProgram(); closeModal(); render(); toast('Сохранено'); break;
       }
       case 'move-ex': {
@@ -792,6 +1112,7 @@
         let id = pick;
         if (!id) {
           const f = readForm(); if (!f.name) { await alertBox('Укажи название'); return; }
+          if (!f.muscle) { const g = guessMuscle(f.name); f.muscle = g.muscle; f.sec = g.sec; }
           id = newId('x'); P().exercises[id] = { ...f, video: f.video || yt(f.name) };
         }
         (P().workouts[w] = P().workouts[w] || []).push(id);
@@ -799,10 +1120,10 @@
       }
       case 'reset-program': {
         if (!(await confirmBox('Вернуть исходную программу A/B/C? Журнал не удалится, но твои изменения в упражнениях пропадут.'))) return;
-        const keepExtra = {}; // упражнения из импорта, чтобы журнал не потерял названия
+        const keepExtra = {};
         for (const [id, ex] of Object.entries(P().exercises)) if (!DEFAULT_PROGRAM.exercises[id]) keepExtra[id] = ex;
         S.program = clone(DEFAULT_PROGRAM); Object.assign(S.program.exercises, keepExtra);
-        await saveProgram(); render(); toast('Программа сброшена'); break;
+        touchData(); await saveProgram(); render(); toast('Программа сброшена'); break;
       }
       default: break;
     }
@@ -810,16 +1131,15 @@
 
   document.addEventListener('input', (ev) => {
     const t = ev.target;
-    if (t.id === 'd-date') return; // обрабатывается в change
+    if (t.id === 'd-date') return;
     if (t.matches && t.matches('.card[data-ex] .wt')) {
       const id = t.closest('.card').dataset.ex; const en = entryFor(id); en.wt = num(t.value); saveDraft();
     } else if (t.matches && t.matches('.card[data-ex] .rep')) {
       const id = t.closest('.card').dataset.ex; const en = entryFor(id); const i = Number(t.dataset.i);
       en.r[i] = num(t.value); for (let k = 0; k < en.r.length; k++) if (en.r[k] === undefined) en.r[k] = null;
+      if (!S.draft.st && !S.draft.id && en.r[i] != null) { S.draft.st = Date.now(); const e = $('#elapsed'); if (e) e.textContent = elapsedStr(); }
       const ex = P().exercises[id]; t.classList.remove('hit', 'low'); const c = repClass(ex, t.value); if (c) t.classList.add(c);
       saveDraft();
-    } else if (t.matches && t.matches('#f-pick')) {
-      const f = $('#new-ex-form'); if (f) f.hidden = !!t.value;
     }
   });
   document.addEventListener('change', async (ev) => {
@@ -827,19 +1147,24 @@
     if (t.id === 'd-date') {
       if (!t.value) return;
       S.draft.d = t.value;
-      // Пересчитать вес для упражнений, где его ещё не трогали
       for (const [id, en] of Object.entries(S.draft.e)) if (!hasReps(en.r) && P().exercises[id] && P().exercises[id].type === 'weight') delete S.draft.e[id];
       saveDraft(); renderToday();
     } else if (t.matches('.card[data-ex] .wu')) {
       const en = entryFor(t.closest('.card').dataset.ex); en.wu = t.checked; saveDraft();
     } else if (t.matches('.card[data-ex] .rep')) {
-      if (num(t.value) != null) startTimer();
+      if (num(t.value) != null) { const ex = P().exercises[t.closest('.card').dataset.ex]; startTimer(Number(ex.rest) || Number(S.settings.rest)); }
     } else if (t.matches('[data-set]')) {
       const k = t.dataset.set; const v = num(t.value);
-      if (v == null || v < 0) { t.value = S.settings[k]; return; }
+      if (v == null || v < 0 || (k === 'weekGoal' && v < 1)) { t.value = S.settings[k]; return; }
       S.settings[k] = Math.round(v); await saveSettings(); toast('Настройки сохранены');
+    } else if (t.id === 'set-sound') {
+      S.settings.sound = t.checked; await saveSettings(); if (t.checked) { unlockAudio(); beep(); }
     } else if (t.id === 'f-pick') {
       const f = $('#new-ex-form'); if (f) f.hidden = !!t.value;
+    } else if (t.id === 'imp-file' && t.files && t.files[0]) {
+      const r = new FileReader();
+      r.onload = () => { $('#imp-text').value = String(r.result || ''); toast(`Файл загружен: ${String(r.result || '').split('\n').length} строк`); };
+      r.readAsText(t.files[0], 'utf-8');
     }
   });
 
@@ -847,9 +1172,14 @@
   function normalizeProgram(p) {
     if (!p || typeof p !== 'object' || !p.exercises || !p.workouts) return clone(DEFAULT_PROGRAM);
     p.order = Array.isArray(p.order) && p.order.length ? p.order : Object.keys(p.workouts);
-    for (const ex of Object.values(p.exercises)) {
+    for (const [id, ex] of Object.entries(p.exercises)) {
       ex.type = ex.type || 'weight'; ex.sets = ex.sets || 3;
       ex.min = ex.min ?? 10; ex.max = ex.max ?? 15; ex.step = ex.step ?? (ex.type === 'weight' ? 2.5 : 0);
+      const def = DEFAULT_PROGRAM.exercises[id];
+      if (ex.muscle === undefined) { if (def) { ex.muscle = def.muscle; ex.sec = def.sec; } else { const g = guessMuscle(ex.name); ex.muscle = g.muscle; ex.sec = g.sec; } }
+      if (!Array.isArray(ex.sec)) ex.sec = [];
+      if (ex.rest === undefined) ex.rest = def ? def.rest : 0;
+      if (ex.setup === undefined) ex.setup = '';
     }
     return p;
   }
@@ -859,6 +1189,10 @@
       try { tg.ready(); tg.expand && tg.expand(); } catch { /* */ }
       if (IN_TG && tg.MainButton) tg.MainButton.onClick(() => saveSession());
       if (IN_TG && ver('6.1') && tg.BackButton) tg.BackButton.onClick(() => closeModal());
+      if (IN_TG && ver('8.0') && typeof tg.checkHomeScreenStatus === 'function') {
+        try { tg.checkHomeScreenStatus((st) => { S.homeStatus = st; if (S.tab === 'program') renderProgram(); }); } catch { /* */ }
+        if (typeof tg.onEvent === 'function') tg.onEvent('homeScreenAdded', () => { S.homeStatus = 'added'; if (S.tab === 'program') renderProgram(); });
+      }
     }
     const data = await Store.loadAll();
     const storedProgram = parseJSON(data.program);
@@ -866,11 +1200,13 @@
     S.settings = { ...DEFAULT_SETTINGS, ...(parseJSON(data.settings) || {}) };
     for (const [k, v] of Object.entries(data)) if (isWeekKey(k)) { const arr = parseJSON(v); if (Array.isArray(arr) && arr.length) S.weeks[k] = arr; }
     S.draft = parseJSON(ls.get(MP + 'draft'));
-    if (!storedProgram) saveProgram();
+    if (S.draft && !S.draft.id && !draftHasData() && S.draft.d !== todayStr()) { S.draft = null; saveDraft(); }
+    touchData();
+    if (!storedProgram || storedProgram.v !== DEFAULT_PROGRAM.v) { S.program.v = DEFAULT_PROGRAM.v; saveProgram(); }
     render();
+    setInterval(() => { const e = $('#elapsed'); if (e && S.tab === 'today') e.textContent = elapsedStr(); }, 30000);
   }
 
-  // Для отладки в консоли браузера
-  window.__gym = { S, Store, recommend, importText, exportText, weekKey };
+  window.__gym = { S, Store, recommend, importText, exportText, weekKey, records, weekStats, stalledExercises, deloadSuggestion, weeklySets, sessions, touchData };
   init();
 })();

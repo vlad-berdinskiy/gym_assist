@@ -151,3 +151,30 @@ body.has-savebar #timer { bottom: calc(128px + var(--safe-bottom)); }
 
 #toast { position: fixed; left: 50%; transform: translateX(-50%); top: 14px; z-index: 30;
   background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+
+/* v2 */
+.statsbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; font-size: 12px; }
+.statsbar span { background: var(--card); border-radius: 999px; padding: 4px 10px; color: var(--text); }
+.statsbar span:empty { display: none; }
+.statsbar .warn { background: color-mix(in srgb, var(--brk) 20%, var(--card)); color: var(--brk); font-weight: 600; }
+.banner.col { flex-direction: column; align-items: stretch; }
+.banner .btns { display: flex; gap: 8px; }
+.banner .btns .btn { flex: 1; }
+.setup { display: block; margin-top: 6px; padding: 0; font-size: 13px; color: var(--text); text-align: left; }
+.setup span { color: var(--link); }
+.nowrap { white-space: nowrap; }
+.pr { font-size: 13px; }
+#timer span { display: flex; gap: 4px; align-items: center; }
+.seg.wide-seg { display: flex; margin: 4px 0 10px; }
+.seg.wide-seg .seg-btn { flex: 1; width: auto; font-weight: 600; font-size: 14px; }
+.vol-head, .vol { display: grid; grid-template-columns: 1fr 36px 1.3fr 36px; gap: 8px; align-items: center; font-size: 14px; padding: 4px 0; }
+.vol-head { font-size: 11px; color: var(--hint); }
+.vol-head span:nth-child(2) { text-align: right; }
+.vol-head span:nth-child(3) { grid-column: 3 / 5; text-align: right; }
+.vol b { text-align: right; font-weight: 700; }
+.vol b.avg { color: var(--hint); font-weight: 600; }
+.bar { position: relative; height: 8px; background: var(--page); border-radius: 4px; overflow: visible; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--btn); border-radius: 4px; opacity: .8; }
+.bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .35; }
+.filebtn { display: flex; justify-content: center; margin-bottom: 10px; position: relative; overflow: hidden; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
