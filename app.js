@@ -542,7 +542,7 @@
     for (const id of S.draft.extra || []) if (!ids.includes(id) && P().exercises[id]) ids.push(id);
     return ids;
   };
-  const elapsedStr = () => (S.draft && S.draft.st ? `⏱ ${Math.max(0, Math.round((Date.now() - S.draft.st) / 60000))} мин` : '');
+  const elapsedStr = () => (S.draft && S.draft.st ? `⏱ ${Math.max(0, Math.round((Date.now() - S.draft.st) / 60000))} мин` : '⏱ –');
 
   function renderToday() {
     const dr = ensureDraft();
@@ -971,7 +971,7 @@
         <div><b>${fmtNum(Math.min(...kgs))}</b><span>мин</span></div>
         <div><b>${fmtNum(Math.max(...kgs))}</b><span>макс</span></div></div>`;
       if (b.length >= 2) h += chartSvg(b.map((x) => ({ d: x.d, v: x.kg })), false);
-      h += b.slice(-5).reverse().map((x) => `<div class="logline"><span>${fmtDate(x.d)}</span><span><b>${fmtNum(x.kg)} кг</b> <button class="icon" data-act="bw-del" data-d="${esc(x.d)}" aria-label="Удалить">🗑️</button></span></div>`).join('');
+      h += b.slice(-5).reverse().map((x) => `<div class="logline keep"><span>${fmtDate(x.d)}</span><span><b>${fmtNum(x.kg)} кг</b> <button class="icon" data-act="bw-del" data-d="${esc(x.d)}" aria-label="Удалить">🗑️</button></span></div>`).join('');
     }
     return h + `</div>`;
   }

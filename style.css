@@ -198,3 +198,9 @@ body.has-savebar #timer { bottom: calc(128px + var(--safe-bottom)); }
 .exhead .meta { margin-top: 3px; }
 .chev { color: var(--hint); font-size: 18px; line-height: 1; padding: 2px 0 0 4px; }
 .logline .icon { opacity: .5; }
+
+@media (max-width: 420px) {
+  .logline:not(.keep) { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .logline:not(.keep) b { white-space: normal; }
+  .prow { flex-direction: column; align-items: flex-start; gap: 1px; }
+}
